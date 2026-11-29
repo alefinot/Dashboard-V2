@@ -455,6 +455,45 @@ class ConfigStoreTest {
     }
 
     /**
+     * The same race on an `xy` row — the layout editor's surface. Y answers under a key
+     * of its own that the pending-preserver did not carry, so the re-read silently
+     * reverted it and the still-running debounce then sent the unit's old Y back to it
+     * as if the user had typed it (issue #65). X surviving is not enough: the row is one
+     * row, and a drag that loses its Y lands the widget somewhere nobody moved it.
+     */
+    @Test
+    fun aTypedPositionSurvivesASecondReadOnBothAxes() = runBlocking {
+        val pos = SchemaItem(
+            key = "POS_X",
+            keyY = "POS_Y",
+            kind = ValueKind.XY,
+            control = RowControl.PAIR,
+            label = "Position",
+            min = -4096.0,
+            max = 4096.0,
+            minY = -4096.0,
+            maxY = 4096.0,
+            defaultValue = 240,
+            defaultY = 160,
+        )
+        val store = store(pos, debounceMs = 200)
+        store.sync()
+        store.edit(pos, 120, -40)
+        store.sync()
+        val row = store.state.value.rows["POS_X"]!!
+        assertEquals("the re-read ate what was typed, X", 120L, (row.value as Number).toLong())
+        assertEquals("the re-read ate what was typed, Y", -40L, (row.yValue as Number).toLong())
+        assertEquals("the re-read marked it as confirmed", RowStatus.PENDING, row.status)
+        delay(400)
+        assertEquals(120L, (gateway.stored["POS_X"] as Number).toLong())
+        assertEquals(
+            "the debounce wrote the unit's own Y back to it",
+            -40L,
+            (gateway.stored["POS_Y"] as Number).toLong(),
+        )
+    }
+
+    /**
      * A boot-only change stays pending until the unit is back, and no read can tell that
      * it is: `config.get` answers the same either way. So the badge outlives a re-read,
      * and only the app's own restart request clears it.

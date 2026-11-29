@@ -219,7 +219,14 @@ class ConfigStore(
         // second after it was typed is the kind of thing that gets blamed on the unit.
         val pending = LinkedHashMap<String, Any?>()
         for ((key, view) in rowViews) {
-            if (view.status == RowStatus.PENDING) values[key]?.let { pending[key] = it }
+            if (view.status != RowStatus.PENDING) continue
+            values[key]?.let { pending[key] = it }
+            // An `xy` row is one row and is pending on both axes or neither. Its Y lives
+            // under a key of its own that rowViews never names, so without carrying it
+            // here the re-read cleared a typed Y and the debounce timer left running below
+            // wrote the unit's own value back to it as if the user had typed that.
+            val keyY = schema.item(key)?.keyY
+            if (keyY != null) values[keyY]?.let { pending[keyY] = it }
         }
         values.clear()
         values.putAll(fetch.values)
@@ -241,7 +248,8 @@ class ConfigStore(
                 missing += item.key
                 rowViews[item.key] = RowView(item.defaultValue, item.defaultY, RowStatus.MISSING)
             } else {
-                val isPending = pending.containsKey(item.key)
+                val isPending = pending.containsKey(item.key) ||
+                    (item.keyY != null && pending.containsKey(item.keyY))
                 rowViews[item.key] = RowView(
                     values[item.key],
                     item.keyY?.let { values[it] },
