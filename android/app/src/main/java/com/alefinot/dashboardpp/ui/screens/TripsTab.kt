@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +83,7 @@ import com.alefinot.dashboardpp.viewmodel.TripsViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 
 /**
  * Recorded drives (trip recording plan §5): newest first, one card per power
@@ -90,6 +93,7 @@ import java.util.Locale
  * running numbers the recorder holds in RAM rather than re-reading the file it is
  * appending to.
  */
+@OptIn(ExperimentalMaterial3Api::class) // PullToRefreshBox (issue #71) is the only call site
 @Composable
 fun TripsTab(
     vm: TripsViewModel,
@@ -121,6 +125,21 @@ fun TripsTab(
         // While recording, the sealed trips still need their summaries; the open file
         // is shown from the recorder's RAM instead.
         vm.refresh()
+    }
+
+    // Pull-to-refresh (issue #71): dragging the list down from its top re-walks the
+    // folder exactly the way arriving on the tab does — the gesture bumps the same
+    // `refreshKey` those visits use. The spinner is the gesture's own state, and it
+    // stays open until the index pass this pull started has actually published:
+    // `busy` goes true when a pass opens and false when its rows land, so waiting
+    // for true-then-false cannot mistake a pass still running from before the pull,
+    // nor close on the frame between the request and the walk opening.
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(pulled) {
+        if (!pulled) return@LaunchedEffect
+        vm.busy.first { it }
+        vm.busy.first { !it }
+        pulled = false
     }
 
     Column(
@@ -204,8 +223,19 @@ fun TripsTab(
         Spacer(Modifier.height(10.dp))
 
         // The list of drives, with the page's own staggered reveal. It is the flexing
-        // child, so the header keeps its height and the list gets the rest.
-        TripList(visible, visits, onOpen, Modifier.weight(1f))
+        // child, so the header keeps its height and the list gets the rest — and it is
+        // the pull target: the box only steals the drag when the list is already at the
+        // top, so scrolling through the middle of the list is untouched.
+        PullToRefreshBox(
+            isRefreshing = pulled,
+            onRefresh = {
+                refreshKey++
+                pulled = true
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            TripList(visible, visits, onOpen, Modifier.fillMaxSize())
+        }
     }
 }
 
