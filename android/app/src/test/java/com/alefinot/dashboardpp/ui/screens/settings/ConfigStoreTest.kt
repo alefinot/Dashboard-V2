@@ -179,6 +179,10 @@ class ConfigStoreTest {
         val store = store(xy, debounceMs = 5_000)
         store.sync()
         store.edit(xy, 40, 50)
+        assertEquals(
+            "the badge counted axes, not rows",
+            1, store.state.value.pending,
+        )
         gateway.writes.clear()
         assertEquals("two pending keys, one row", 1, store.flush().rows)
         assertEquals(0, store.flush().notWritten)

@@ -298,7 +298,10 @@ class ConfigStore(
                     rows = schema.rows,
                 ),
                 rows = LinkedHashMap(rowViews),
-                pending = 0,
+                // Not zero: a re-read preserves the rows still waiting to be written (the
+                // loop above), and the badge must say so — a stale 0 right when a SAVE is
+                // most wanted is the same badge lying that double-counting an XY row is.
+                pending = pendingRowCount(),
                 unknown = unknown,
                 unitStatus = status,
                 imperial = truth(values["UNITS_IMPERIAL"]),
@@ -496,7 +499,7 @@ class ConfigStore(
             status,
             message,
         )
-        _state.update { it.copy(rows = LinkedHashMap(rowViews), pending = pendingKeys().size) }
+        _state.update { it.copy(rows = LinkedHashMap(rowViews), pending = pendingRowCount()) }
     }
 
     /**
@@ -504,10 +507,27 @@ class ConfigStore(
      *
      * A refused write puts its value back to the confirmed one, so it drops out of this list
      * on the spot; a row still waiting out its debounce stays in it. An `xy` row answers with
-     * both keys, which is why [flush] works through items rather than keys.
+     * both keys, which is why [flush] works through items rather than keys — and why the
+     * badge counts [pendingRowCount] and not this list: the two numbers the owner is shown
+     * must be the same count of the same rows.
      */
     private fun pendingKeys(): List<String> =
         values.keys.filter { key -> !sameValue(confirmed[key], values[key]) }.toList()
+
+    /**
+     * The pending count the badge and SAVE report agree on: rows, not keys. An `xy` row
+     * touched on both axes is one row — that is what [flush] will write — and a key the
+     * schema has no row for is something [flush] will not write, so it counts here neither.
+     */
+    private fun pendingRowCount(): Int {
+        var rows = 0
+        for (item in schema.allItems) {
+            val xMoved = !sameValue(confirmed[item.key], values[item.key])
+            val yMoved = item.keyY != null && !sameValue(confirmed[item.keyY], values[item.keyY])
+            if (xMoved || yMoved) rows++
+        }
+        return rows
+    }
 
     /**
      * Write everything that has not been written, now, without waiting out the debounce.
@@ -544,7 +564,7 @@ class ConfigStore(
 
     /** Republish the pending count after a path that writes without going through [markRow]. */
     private fun publishPending() {
-        _state.update { it.copy(pending = pendingKeys().size) }
+        _state.update { it.copy(pending = pendingRowCount()) }
     }
 
     /**
