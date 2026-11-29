@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.StatFs
 import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import kotlin.math.ceil
@@ -44,6 +45,9 @@ object OsmdroidSetup {
     @Volatile
     private var done = false
 
+    /** The ceiling for the tile cache regardless of free space; see [ensure]. */
+    private const val DEFAULT_MAX_CACHE_BYTES = 160L * 1024 * 1024
+
     const val USER_AGENT =
         "Dashboard++forESP32/1.1.0 (Android; https://github.com/alefinot/Dashboard-V2)"
 
@@ -66,6 +70,21 @@ object OsmdroidSetup {
                 // would not resolve.
                 setOsmdroidTileCache(cache)
                 setUserAgentValue(USER_AGENT)
+                // Cache cap by the volume, not by osmdroid's desktop default. 6.1.20
+                // ships 600 MB max / 500 MB trim and only learns to scale itself inside
+                // Configuration.load(), which we deliberately never call — so a long tour
+                // on a tight phone could push cache.db toward 600 MB before the first
+                // trim ever ran (issue #70). osmdroid reads both figures fresh at every
+                // write-time check, so setting them here is enough; the trim target sits
+                // under the max so one delete pass buys back more than the next tile
+                // costs, and its eviction is the cheap expiry-first bulk delete.
+                val free = runCatching { StatFs(base.path).availableBytes }.getOrNull()
+                    ?: DEFAULT_MAX_CACHE_BYTES * 4
+                val maxCache = (free / 4L)
+                    .coerceAtLeast(32L * 1024 * 1024)
+                    .coerceAtMost(DEFAULT_MAX_CACHE_BYTES)
+                setTileFileSystemCacheMaxBytes(maxCache)
+                setTileFileSystemCacheTrimBytes(maxCache * 3L / 4L)
             }
             done = true
         }
