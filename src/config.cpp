@@ -304,7 +304,14 @@ int TZ_DST_RULE = TZ_DST_RULE_EU;
 // 2026-11-23 the maintainer ordered both lines brought to one number - "both to
 // 2.1.3" - rather than keep patching a firmware with no changes in it. Rule 3's
 // +0.0.1 is the default again from here.
-#define FW_VERSION_STR "2.1.3"
+//
+// 2.1.5 skips 2.1.4: the app line used that number alone on 2026-11-26 (V2.1.4
+// shipped app-debug.apk only and FW_VERSION stayed 2.1.3), which took both the tag
+// and the release title. Asked how to number the release that carries ESP changes
+// again - per-character display updates and the 120px digit realignment - the
+// maintainer chose "both lines to 2.1.5" on 2026-11-29, so the image marker, the
+// release title and the app's versionName all read the same number.
+#define FW_VERSION_STR "2.1.5"
 const char FW_VERSION[] = FW_VERSION_STR;
 
 // Self-describing marker for the firmware image. Anything holding a .bin - the

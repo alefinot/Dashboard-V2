@@ -83,8 +83,8 @@ Dashboard++ replaces legacy analog or basic digital gauges with an automotive-gr
 
 - **Dual Speed Fusion (Hall Effect + GNSS):** Dynamically fuses microsecond-level hardware interrupt pulses with NMEA GPS speed vectors, adjusting confidence based on satellite lock quality ($N_{\text{sat}}$) and cross-checking delta errors.
 - **Sprite-Based Anti-Aliased Speed Rendering:** The main speed readout is pre-rendered to an off-screen LGFX_Sprite using a 120px VLW 7-segment digital font, then pushed to the display in a single DMA transfer — reducing SPI bus contention and eliminating per-digit draw calls.
-- **PROGMEM VLW Font System:** All fonts (Conthrax SemiBold and DS-DIGIT variants) are compiled into flash as PROGMEM byte arrays (generated from the `.vlw` sources in `data/Fonts/` by `scripts/vlw_to_header.py`), loaded at build time via `loadVLWFont()` — zero DRAM per glyph, no runtime filesystem lookups.
-- **Dirty-Rendering Frame Pipeline:** Element state tracking ensures only mutated visual regions are drawn to the SPI bus, with dedicated per-element refresh rate throttles for speed, satellite count, timer, battery, fuel economy, and average speed.
+- **PROGMEM VLW Font System:** All fonts (Conthrax SemiBold and DS-DIGIT variants) are compiled into flash as PROGMEM byte arrays (generated from the `.vlw` sources in `Fonts/` by `scripts/vlw_to_header.py`; `data/Fonts/` is kept byte-identical for the LittleFS image), loaded at build time via `loadVLWFont()` — zero DRAM per glyph, no runtime filesystem lookups.
+- **Dirty-Rendering Frame Pipeline:** Element state tracking ensures only mutated visual regions are drawn to the SPI bus, with dedicated per-element refresh rate throttles for speed, satellite count, timer, battery, fuel economy, and average speed. Since V2.1.5 this is **per character**: each readout repaints only the glyphs that changed, inside erase boxes sized from the font's own ink records, so a rolling digit no longer clears and redraws the row around it (see §2).
 - **Configurable 7-Segment Digital Fonts:** 120px (sprite) and 28px (direct) seven-segment fonts with background "ghost digit" rendering (888 backdrop effect) and fully user-configurable integer and decimal digit boundaries for all telemetry counters.
 - **Full Sensor Suite Integration:** Precise fuel level monitoring (20-point piecewise linear calibration table + EMA filtering), engine coolant thermistor telemetry (Steinhart-Hart equation), battery voltage divider monitoring, trip fuel economy tracking, **trip average speed**, and a **session max speed (Vmax)** readout display.
 - **FreeRTOS Dual-Core Multitasking:** Strict core isolation — the continuous ~1.1KB/s GNSS UART stream is quarantined in its own Core 0 task (bulk ring-buffer read, bounded per tick, sitting below the BLE stack), while the vehicle sensor suite and UI rendering run on Core 1, so a GPS stream backlog can never stall the dashboard or freeze any real-time value.
@@ -274,17 +274,42 @@ $$G_{\text{out}} = \lfloor (G_{\text{bg}} \cdot (256 - a) + G_{\text{fg}} \cdot 
 $$B_{\text{out}} = \lfloor (B_{\text{bg}} \cdot (256 - a) + B_{\text{fg}} \cdot a) \gg 8 \rfloor$$
 
 #### Sprite-Based Speed Rendering
-The main speed display is rendered to an off-screen `LGFX_Sprite` using the VLW 120px 7-segment digital font. Ghost digits (888 backdrop) and active digits are drawn once per frame into the sprite, then pushed to the display in a single DMA transfer — drastically reducing SPI bus transactions compared to per-digit draw calls.
+The main speed display is rendered to an off-screen `LGFX_Sprite` using the VLW 120px 7-segment digital font. Ghost digits (888 backdrop) and active digits are drawn once per frame into the sprite, then pushed to the display in a single DMA transfer — drastically reducing SPI bus transactions compared to per-digit draw calls. The sprite is why the big number is **not** part of the per-character path below: it already composites off-screen and reaches the panel as one DMA blit, so there is no visible row-clear to remove.
+
+#### Per-Character Dirty Rendering (`drawDsCells`, `drawTextRun`, `drawStaticText`)
+Since V2.1.5 every text readout on the dashboard repaints **one character at a time**. Three helpers in `src/ui.cpp` own the whole job, each keyed off a small per-cell cache of what is currently on the glass:
+
+| Helper | Serves | Cache |
+|---|---|---|
+| `drawDsCells()` | the 28px DS-DIGIT readouts — clock, satellite count, battery, timer, instant / avg / max / average speed, fuel litres, odometer | `CellRunCache` |
+| `drawTextRun()` | proportional Conthrax text — unit strings and small labels that change | `TextRunCache` |
+| `drawStaticText()` | text that never changes once drawn — the `:` `"` `/` `,` separators, `" S"`, `" V"`, the fuel and odometer units | `StaticTextCache` |
+
+Each cell compares its incoming glyph with the cached one and touches only the differences; unchanged neighbours are not redrawn at all. The erase box is sized from the **font's own ink records**, not from an advance-based width: `measureDs15Ink()` (`src/gfx.cpp`) walks the compiled VLW glyph arrays once at boot and reports the real top/bottom ink rows for the font, so the cleared band wraps the glyph tightly instead of the full line height. `getTextBounds()` above is deliberately not used for this — it returns advances (and `x1 == 0`), which would leave a band too wide and vertically offset.
+
+Three cases force a wider repaint than a single glyph, all by design:
+- **colour change** — the whole readout is redrawn in the new colour, because the neighbours' pixels are still the old colour;
+- **width change on a right-aligned string** — value `10.0 → 9.5` shifts every surviving digit left, so all cells repaint (this is why fuel narrowing needs no separate clear path any more);
+- **`SHOW_GHOST_DIGITS`** — a changed cell draws the ghost `8` and its digit together in the same erase box, so the backdrop stays intact and untouched cells keep their ghost.
+
+The old whole-readout clears (`clearInstH`, `clearAvgH`, `clearMaxSpdH`, `clearAvgSpdH`, `batClearTop` / `batClearH`, and the fuel row's `clearX/Y/W`) are gone with this change; the battery glyph additionally keeps its own geometry so its outline is redrawn only when it moves or changes colour, and a fill-level change repaints only the rows between the old and the new fill top.
 
 #### VLW Font System
-All typography is compiled into flash as PROGMEM byte arrays (`include/*.h`, generated from the `.vlw` sources in `data/Fonts/` by `scripts/vlw_to_header.py`):
+All typography is compiled into flash as PROGMEM byte arrays (`include/*.h`, generated from the `.vlw` sources in `Fonts/` by `scripts/vlw_to_header.py` — the `DS-DIGIT` pair is mirrored byte-for-byte into `data/Fonts/` for the LittleFS image):
 - `DS-DIGIT_120px.vlw` → `DS_DIGIT_120px_vlw.h` — Main speed readout (sprite-rendered)
 - `DS-DIGIT_28px.vlw` → `DS_DIGIT_28px_vlw.h` — Secondary digits (time, odometer, satellite, battery, fuel economy, average speed)
 - `Conthrax_SemiBold_28px.vlw` → `Conthrax_SemiBold_28px_vlw.h` — Section headers and badges
 - `Conthrax_SemiBold_16px.vlw` → `Conthrax_SemiBold_16px_vlw.h` — Unit labels and sidebar text
-- `Conthrax_SemiBold_10px.vlw` → `Conthrax_SemiBold_10px_vlw.h` — Micro labels (AVG badge, IST badge)
+- **There is no `Conthrax_SemiBold_10px.vlw` in the build.** `loadVLWFont()` (`src/gfx.cpp`) only matches 120px / DS 28px / Conthrax 28px / Conthrax 16px out of the path string it is given; every `loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw")` call site in `src/ui.cpp` and `src/gfx.cpp` falls through to the `else` and gets the compiled `Conthrax_SemiBold4pt7b` GFX font instead. The "10px" name survives in the call sites and comments as the role it was meant to fill.
 
 Legacy compiled-in GFX font bitmaps (`Conthrax_SemiBold4pt7b`, `Conthrax_SemiBold7pt7b`) are retained as fallbacks for the badge/label sizes.
+
+#### Digit Metrics in the 120px Speed Font
+In a VLW glyph a record is seven big-endian `int32`s — `code`, `height`, `width`, `xAdvance`, `dY`, `xOffset`, `bitmapOffset` — 28 bytes each after a 24-byte header, and the bitmap is raw `width * height` 8-bit alpha with no stride padding. LovyanGFX draws a glyph at `(cursorX + xOffset, cursorY - dY)` and recomputes bitmap offsets sequentially as it loads (`bitmapPtr += width * height`) rather than trusting the stored offset field — so anything that rewrites a `.vlw` has to keep both in step.
+
+This font shipped with three digits off the shared cap line. Measured on **solid** ink (alpha > 60) against the single cursor its draw path uses, `1` and `4` sat at `y-73 … y-3` (cap 3 px low, foot 2 px high) and `7` had a 2 px-high foot, while `0 2 3 5 6 8 9` all sat at `y-76 … y-1` — a short-topped `4` next to a full-height ghost `8`. It is raster data, not placement code: the record box is padded by faint antialias rows (peak alpha 22), which is why the shortfall only shows up when the ink, not the record, is measured.
+
+`scripts/fix_vlw_digit_metrics.py` repairs it — dry run by default, `--apply` to write. For each off-band digit it resamples only the **solid block** into the reference band (solid cap row → `y-76`, solid foot row → `y-1`) and copies the antialias/blank pad rows above and below **unchanged**; resampling the whole bitmap drags those faint rows along and smears the cap line. It then rewrites `height` / `dY` and recomputes every `bitmapOffset` the way LovyanGFX will, and never touches `width` / `xAdvance` / `xOffset`, so no digit can move sideways. The tool is idempotent and re-measures its own output. `Fonts/` is the directory `scripts/vlw_to_header.py` compiles into `include/*.h`; `data/Fonts/` is the LittleFS staging copy, and the two `DS-DIGIT` files are kept byte-identical in both directories (the `Conthrax` files there are a different raster, so the identical-pair requirement is about these digit fonts, not a general repo invariant). `include/DS_DIGIT_120px_vlw.h` is regenerated by `pio run` and committed alongside the font (rule 15). Post-patch, every digit's solid ink is `y-76 … y-1` (`1` h77/dY77, `4` h78/dY77, `7` h76/dY76, the rest h76/dY76; advance 62, 35 for `1`).
 
 ---
 
@@ -1361,15 +1386,16 @@ The pairing and the GATT protocol cannot be tested in JVM at all — they need a
 Dashboard++ for ESP32/
 ├── platformio.ini         # PlatformIO project configuration & dependencies
 ├── partitions.csv         # Custom flash partition table (OTA + LittleFS)
+├── Fonts/                 # VLW font sources the build compiles (scripts/vlw_to_header.py -> include/*.h)
+│   ├── DS-DIGIT_120px.vlw         # 120px 7-segment font (speed sprite)
+│   ├── DS-DIGIT_28px.vlw          # 28px 7-segment font (time/odo/telemetry)
+│   ├── Conthrax_SemiBold_28px.vlw # 28px header font
+│   └── Conthrax_SemiBold_16px.vlw # 16px label font
 ├── data/
-│   └── Fonts/             # VLW font sources (compiled to PROGMEM by scripts/vlw_to_header.py)
-│       ├── DS-DIGIT_120px.vlw         # 120px 7-segment font (speed sprite)
-│       ├── DS-DIGIT_28px.vlw          # 28px 7-segment font (time/odo/telemetry)
-│       ├── Conthrax_SemiBold_28px.vlw # 28px header font
-│       ├── Conthrax_SemiBold_16px.vlw # 16px label font
-│       └── Conthrax_SemiBold_10px.vlw # 10px micro label font
+│   └── Fonts/             # LittleFS staging copy (the two DS-DIGIT files are kept identical to ../Fonts/)
 ├── scripts/
 │   ├── vlw_to_header.py   # Compiles .vlw font files into PROGMEM C headers
+│   ├── fix_vlw_digit_metrics.py # Repacks off-band 120px digits onto one cap line + baseline (--apply; dry run by default)
 │   ├── cfg_table.py       # Reads CFG_TABLE out of src/config.cpp so every generator shares one source of truth
 │   ├── cfg_table_migration.py # The rename/carry table behind cfgCarryRenamedKeys() (old NVS key -> new)
 │   ├── config_schema_presentation.json # The ONE copy of labels, groups, hints and icon paths for the app's settings page
@@ -1975,6 +2001,28 @@ The circuit table lives in `src/demo_track.h`, generated by `scripts/gen_demo_tr
 ---
 
 ## Changelog
+
+### V2.1.5 - **every digit on the panel draws on its own**, and the 120 px speed font finally sits on one cap line (firmware 2.1.3 → 2.1.5, `versionCode` 218 → 219, `versionName` 2.1.4 → 2.1.5, released 2026-11-29)
+
+The owner asked for the flicker to go: make **every character update individually**, erasing only around the glyph that actually changed instead of clearing the row it lives in. A second report followed: the `4` in the big speed number looked misaligned next to its neighbours. Both are in this image, and both were the same class of fault — something was asking the panel to repaint a larger area than the pixels it was changing, in one case in the drawing code and in the other inside the font's own raster.
+
+**Numbering.** Rule 3's patch bump would have put the firmware at 2.1.4, but V2.1.4 went out on 2026-11-26 as an **app-only** release (`app-debug.apk` alone, `FW_VERSION` stayed 2.1.3), which had taken both the tag and the release title. Asked how to number a release that carries ESP changes again, the maintainer chose **"both lines to 2.1.5"** — so the image's `DPPVER=2.1.5` marker, the release title and the app's `versionName` all read one number, and 2.1.4 stays a gap in the firmware line with this entry as its explanation.
+
+- **One helper per kind of text, three of them** (`src/ui.cpp`). `drawDsCells()` serves the 28px DS-DIGIT readouts — clock, date, satellite count, battery, timer, instant / avg / max / average speed, fuel litres, odometer — through a `CellRunCache`; `drawTextRun()` serves proportional Conthrax text through a `TextRunCache`; `drawStaticText()` serves the marks that never change once painted — `:` `"` `/` `,`, `" S"`, `" V"`, the fuel and odometer units — through a `StaticTextCache`, so they are painted once and never revisited. Each cell compares the incoming glyph with what its cache says is on the glass and repaints only the differences.
+- **Erase boxes come from the font's ink, not from advances** (`measureDs15Ink()` in `src/gfx.cpp`). The cleared band is derived from the compiled VLW glyph records, walked once at boot, with a fixed `-18..0` fallback if the walk finds nothing. `getTextBounds()` cannot be used here: it is advance-based by contract and reports `x1 == 0` (see §2), so it yields a band too wide and vertically off.
+- **What a tight box made removable**: the whole-readout clears `clearInstH`, `clearAvgH`, `clearMaxSpdH`, `clearAvgSpdH`, `batClearTop` / `batClearH` and the fuel row's `clearX/Y/W` are gone, along with the old ghost-digit pre-paint loops. The battery keeps its own geometry — the outline is redrawn only when it moves or changes colour, and a fill change repaints only the rows between the old and the new fill top.
+- **Three cases still repaint a whole readout, deliberately**: a **colour change** (the neighbours' pixels are still the old colour); a **width change on a right-aligned string** (`10.0 → 9.5` slides every surviving digit, which is why narrowing fuel no longer needs its own clear path); and `forceAll` on a frame where the weather widget has just painted over the panel — the odometer passes `forceDraw || weatherPaintedFrame` so it repairs itself after an overlap.
+- **Ghost digits survive the change**: with `SHOW_GHOST_DIGITS` on, a changed cell draws its ghost `8` and its digit together inside the same erase box, so the backdrop stays continuous and unchanged cells keep theirs untouched.
+- **Out of scope by nature, not by omission**: the big speed number (the 120px sprite path) was already composited off-screen and pushed in a single DMA blit, so it never had a visible row-clear to remove; the weather widget was left alone at the maintainer's instruction; the splash, pairing and OTA screens are untouched.
+- **The `4` was never placement — it was raster data.** The speed digits all draw from one shared cursor per cell, so a horizontal fault was impossible, and measuring the **visible** strokes (alpha > 60) settled it: `0 2 3 5 6 8 9` all sat at `y-76 … y-1` while **`1` and `4` sat at `y-73 … y-3`** — a 3 px-low cap and a 2 px-high foot — and `7` shared the high foot. The glyph record's own box understated the fault because it is padded by faint antialias rows (peak alpha 22 on the `4`'s cap). Right edges already landed together (`x+56` in the lower band, `x+60` overall), which is why the digit read as short rather than shifted.
+- **Fixed in the font, not in a nudge table** (`scripts/fix_vlw_digit_metrics.py`, new). The tool resamples each off-band digit's **solid block** into the reference band (solid cap row → `y-76`, solid foot row → `y-1`) and copies the antialias and blank pad rows above and below **unchanged** — resampling the whole bitmap drags those faint rows with it and smears the cap line, which is what the first attempt did and what was reverted. It then rewrites `height` / `dY` and recomputes all fourteen `bitmapOffset` fields the way LovyanGFX's loader will, and never touches `width` / `xAdvance` / `xOffset`. Dry run by default, `--apply` to write, idempotent, self-verifying. Only `1` (`h72→77`, `dY74→77`), `4` (`h73→78`, `dY74→77`) and `7` (`h74→76`, `dY76`) changed; the font grew 44 866 → 45 310 bytes, the `Fonts/` and `data/Fonts/` copies of it stay byte-identical (both now `45310` B, SHA-256 `4221836A81AEF4A7…`), and `include/DS_DIGIT_120px_vlw.h` was regenerated. No placement code moved, `getTextBounds("0")` still returns what the cached `digitWidth[]` / `refY1` were built from, and the repacked glyphs occupy sprite rows 1..78 of the 82-row sprite — the new faint antialias row above the cap fits with nothing clipped. A side benefit: the ghost `8` no longer peeks above a `4`.
+- **Docs corrected on the way**: `Conthrax_SemiBold_10px.vlw` is not in the build — every `loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw")` call site falls through to the `Conthrax_SemiBold4pt7b` GFX fallback, and §2 and the file map now say so; the map also now names `Fonts/` as the directory `scripts/vlw_to_header.py` compiles (`data/Fonts/` is LittleFS staging, not the build source).
+
+**Verification.** `pio run` green — RAM 22.7% (74 268 B), Flash 82.9% (1 574 967 B); `firmware.bin` 1 597 344 B, inside the 1.80 MB gate, and the post-build check reports `[image tag] firmware.bin declares itself 2.1.5` (marker at `0x24664`, confirmed again by reading the literal back out of the binary). `gen_config_schema.py --check` green with `"firmware": "2.1.5"`. Android: 111 test classes / 1112 tests, 0 failures, 0 errors; the debug APK carries `versionCode 219` / `versionName 2.1.5` (`aapt dump badging`). Installed on the bench **Mi 9 Lite** over ADB and launched: no `FATAL` / `AndroidRuntime`, process alive, and the settings page builds its rows live from the regenerated schema over BLE — groups **System & General / Display / Sensors Tuning / UI Layout / Performance Monitor**, with the Display card rendering `Screen Rotation`, `Display Width`, `Display Height`, `SPI Bus Frequency`, `Backlight PWM Frequency`, `Display Drive Strength` and both switches.
+
+**The unit was deliberately not flashed from the build machine.** The maintainer asked to update it himself through the app, which is the supported path for this image: **App Settings → the firmware card → pick `V2.1.5`**, and the app fetches `firmware.bin` from this repository's GitHub releases and pushes it over the OTA characteristic (`update/FirmwareReleases.kt` → `ui/screens/FirmwareOtaControl.kt` → `ble/OtaController.kt`, unit side `src/bt_ota.cpp`). The bench unit therefore still runs **2.1.3**, and the Garage tile says `CONNECTED • V2.1.3` for exactly that reason until this release is installed.
+
+**Assets**: `firmware.bin` + `app-debug.apk`, no `.sig` (rule 3). **Known, pre-existing, untouched**: speed-tick frames log `SLOW FRAME ~50ms … spr≈51` (sprite fill + 120px VLW raster + `pushSprite` against a 33 ms threshold; ~17 over-budget frames per 20 s while speed eases, fps still 61.8). Neither change here adds code or measurable ink, so it was flagged rather than retouched without a plan.
 
 ### V2.1.4 - the app **follows the car with the app closed**: always-on link, background auto-record, and a **start after reboot** (`versionCode` 211 → 217, `versionName` stays 2.1.4, firmware unchanged at 2.1.3, released 2026-11-26)
 
