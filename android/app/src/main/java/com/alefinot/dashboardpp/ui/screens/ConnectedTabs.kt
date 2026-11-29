@@ -661,15 +661,19 @@ fun AppShell(
     }
 
     // The trip detail is the app's one pushed route. It is kept composed through its
-    // exit, so CLOSE and DELETE both leave on a fade instead of a snap; the content's
-    // own `remember` holds the row while `openTrip` is already null, because a route
-    // that is leaving still has to draw what it was showing.
+    // exit, so CLOSE and DELETE both leave on a fade instead of a snap; a state cell
+    // holds the last row while `openTrip` is already null, because a route that is
+    // leaving still has to draw what it was showing. And a trip tapped while the
+    // previous one is still fading *wins* — a keyless `remember { openTrip }` pinned
+    // the closing row, so the new tap visibly did nothing (issue #68).
+    val shownTrip = remember { mutableStateOf(openTrip) }
+    if (openTrip != null) shownTrip.value = openTrip
     AnimatedVisibility(
         visible = openTrip != null,
         enter = fadeIn(tween(HudMotion.ENTRANCE_MS, easing = HudMotion.Standard)),
         exit = fadeOut(tween(HudMotion.SHORT_MS, easing = HudMotion.Standard)),
     ) {
-        val row = remember { openTrip }
+        val row = shownTrip.value
         if (row != null) {
             TripDetailScreen(row = row, vm = trips, onDismiss = { openTrip = null })
         }
