@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.alefinot.dashboardpp.MainActivity
@@ -153,6 +154,7 @@ class OtaGuardService : Service() {
     }
 
     companion object {
+        private const val LOG_TAG = "OtaGuardService"
         private const val CHANNEL = "firmware_install"
         private const val NOTIF_ID = 4202
         private const val WAKE_TAG = "DPP:ota-install"
@@ -176,7 +178,16 @@ class OtaGuardService : Service() {
          */
         fun hold(context: Context) {
             val intent = Intent(context, OtaGuardService::class.java).apply { action = ACTION_HOLD }
-            context.startForegroundService(intent)
+            // The guard TripLogService.submit() gives its own lane: on Android 12+ a
+            // background start is a refusal, and letting that exception out of the call
+            // that arms the guard would throw straight through `OtaController.start()`
+            // and take the app down mid-install. A guard that could not start loses the
+            // transfer's protection and says so in the log — not the process (issue #69).
+            try {
+                context.startForegroundService(intent)
+            } catch (e: Exception) {
+                Log.w(LOG_TAG, "guard start refused: ${e.message}")
+            }
         }
     }
 }
