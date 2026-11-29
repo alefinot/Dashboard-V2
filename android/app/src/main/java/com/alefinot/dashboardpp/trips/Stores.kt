@@ -1,7 +1,9 @@
 package com.alefinot.dashboardpp.trips
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -16,6 +18,30 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+
+/**
+ * `edit` with a promise: a failed preference write is a fact about a full volume
+ * or a corrupted file, not a reason to take the app down with it (issue #66).
+ *
+ * Jetpack DataStore re-throws its last read-or-write failure into the *next*
+ * mutator call, so every unwrapped `store.edit` launched on a handler-less
+ * main-thread scope is a crash waiting for the one write that cannot land. The
+ * read flows in this file already answer such failures with `emptyPreferences()`;
+ * this is the same policy on the way out — log it, keep what the screen shows,
+ * lose the write.
+ */
+internal suspend fun DataStore<Preferences>.editLogged(
+    tag: String,
+    transform: (MutablePreferences) -> Unit,
+) {
+    try {
+        edit(transform)
+    } catch (e: Exception) {
+        Log.w(tag, "preference write failed: ${e.message}")
+    }
+}
+
+private const val LOG_TAG = "Stores"
 
 // One DataStore instance per name, per process — that is what the delegate
 // guarantees, and both the UI and the service read these.
@@ -75,7 +101,7 @@ class TripIndex(context: Context) {
         // `;`-joined string, so it has to stay the last field for `limit = 4` to keep
         // it whole. A row written before tags existed has three fields and decodes
         // with tagKnown false.
-        store.edit {
+        store.editLogged(LOG_TAG) {
             it[stringPreferencesKey(key(path))] =
                 "$mtime;$size;${tag?.raw() ?: NO_TAG};${TripSummaryCodec.encode(summary)}"
             if (preview != null) {
@@ -125,7 +151,7 @@ class TripIndex(context: Context) {
 
     /** Drop cache rows (summaries and previews) for files that no longer exist. */
     suspend fun retain(livePaths: Set<String>) {
-        store.edit { prefs ->
+        store.editLogged(LOG_TAG) { prefs ->
             val stale = prefs.asMap().keys.filter { key ->
                 val path = when {
                     key.name.startsWith(INDEX_PREFIX) -> key.name.removePrefix(INDEX_PREFIX)
@@ -208,7 +234,7 @@ class RecorderSettings(context: Context) {
             .map { it[KEY_ADAPTIVE_QUALITY] ?: true }
 
     suspend fun setAdaptiveQuality(enabled: Boolean) {
-        store.edit { it[KEY_ADAPTIVE_QUALITY] = enabled }
+        store.editLogged(LOG_TAG) { it[KEY_ADAPTIVE_QUALITY] = enabled }
     }
 
     /**
@@ -226,7 +252,7 @@ class RecorderSettings(context: Context) {
             .map { it[KEY_TRIP_SYNC] ?: true }
 
     suspend fun setTripSyncEnabled(enabled: Boolean) {
-        store.edit { it[KEY_TRIP_SYNC] = enabled }
+        store.editLogged(LOG_TAG) { it[KEY_TRIP_SYNC] = enabled }
     }
 
     /**
@@ -239,7 +265,7 @@ class RecorderSettings(context: Context) {
             .map { it[KEY_TRIP_FILTER] ?: FILTER_ALL }
 
     suspend fun setTripFilter(value: String) {
-        store.edit { it[KEY_TRIP_FILTER] = value }
+        store.editLogged(LOG_TAG) { it[KEY_TRIP_FILTER] = value }
     }
 
     /**
@@ -253,7 +279,7 @@ class RecorderSettings(context: Context) {
             .map { it[KEY_MAP_STYLE] ?: "" }
 
     suspend fun setMapStyle(id: String) {
-        store.edit { it[KEY_MAP_STYLE] = id }
+        store.editLogged(LOG_TAG) { it[KEY_MAP_STYLE] = id }
     }
 
     /**
@@ -271,7 +297,7 @@ class RecorderSettings(context: Context) {
 
     /** Store the cycle as the caller assembled it; the settings page assembles it in catalogue order. */
     suspend fun setMapCycle(ids: List<String>) {
-        store.edit { it[KEY_MAP_CYCLE] = ids.joinToString(",") }
+        store.editLogged(LOG_TAG) { it[KEY_MAP_CYCLE] = ids.joinToString(",") }
     }
 
     /** One-time battery-optimisation hint, so it never nags twice. */
@@ -292,7 +318,7 @@ class RecorderSettings(context: Context) {
             .map { it[KEY_BACKGROUND] ?: true }
 
     suspend fun setBackgroundEnabled(enabled: Boolean) {
-        store.edit { it[KEY_BACKGROUND] = enabled }
+        store.editLogged(LOG_TAG) { it[KEY_BACKGROUND] = enabled }
     }
 
     /**
@@ -307,18 +333,18 @@ class RecorderSettings(context: Context) {
 
     suspend fun pauseUnit(unitKey: String) {
         if (unitKey.isEmpty() || unitKey == UnitIdentity.UNKNOWN) return
-        store.edit { it[KEY_PAUSED_UNITS] = (it[KEY_PAUSED_UNITS] ?: emptySet()) + unitKey }
+        store.editLogged(LOG_TAG) { it[KEY_PAUSED_UNITS] = (it[KEY_PAUSED_UNITS] ?: emptySet()) + unitKey }
     }
 
     suspend fun clearPause(unitKey: String) {
-        store.edit { prefs ->
-            val now = prefs[KEY_PAUSED_UNITS] ?: return@edit
+        store.editLogged(LOG_TAG) { prefs ->
+            val now = prefs[KEY_PAUSED_UNITS] ?: return@editLogged
             prefs[KEY_PAUSED_UNITS] = now - unitKey
         }
     }
 
     suspend fun clearAllPauses() {
-        store.edit { it[KEY_PAUSED_UNITS] = emptySet() }
+        store.editLogged(LOG_TAG) { it[KEY_PAUSED_UNITS] = emptySet() }
     }
 
     /**
@@ -364,7 +390,7 @@ class RecorderSettings(context: Context) {
     }
 
     suspend fun saveSession(record: SessionRecord) {
-        store.edit { it[stringPreferencesKey(sessionKey(record.ip))] = SessionCodec.encode(record) }
+        store.editLogged(LOG_TAG) { it[stringPreferencesKey(sessionKey(record.ip))] = SessionCodec.encode(record) }
     }
 
     /**
@@ -383,7 +409,7 @@ class RecorderSettings(context: Context) {
     suspend fun clearSessions(ips: List<String>): Int {
         if (ips.isEmpty()) return 0
         var removed = 0
-        store.edit { tx ->
+        store.editLogged(LOG_TAG) { tx ->
             // Keys in this store are typed objects; the pure rule works on their names, so
             // the names are read out here and turned back into keys of the right type (each
             // session row holds a String) for the removal.
@@ -395,29 +421,29 @@ class RecorderSettings(context: Context) {
     }
 
     suspend fun setRecordingEnabled(enabled: Boolean) {
-        store.edit { it[KEY_RECORDING] = enabled }
+        store.editLogged(LOG_TAG) { it[KEY_RECORDING] = enabled }
     }
 
     suspend fun setMotionEnabled(enabled: Boolean) {
-        store.edit { it[KEY_MOTION] = enabled }
+        store.editLogged(LOG_TAG) { it[KEY_MOTION] = enabled }
     }
 
     suspend fun setNotificationEnabled(enabled: Boolean) {
-        store.edit { it[KEY_NOTIFICATION] = enabled }
+        store.editLogged(LOG_TAG) { it[KEY_NOTIFICATION] = enabled }
     }
 
     /** Store one slider press; the value is clamped here so no caller can write nonsense. */
     suspend fun setRouteQuality(quality: Int) {
         val clamped = quality.coerceIn(TrackQuality.MIN, TrackQuality.MAX)
-        store.edit { it[KEY_ROUTE_QUALITY] = clamped }
+        store.editLogged(LOG_TAG) { it[KEY_ROUTE_QUALITY] = clamped }
     }
 
     suspend fun setBatteryPromptShown() {
-        store.edit { it[KEY_BATTERY_PROMPT] = true }
+        store.editLogged(LOG_TAG) { it[KEY_BATTERY_PROMPT] = true }
     }
 
     suspend fun setTutorialHidden(hidden: Boolean) {
-        store.edit { it[KEY_TUTORIAL_HIDDEN] = hidden }
+        store.editLogged(LOG_TAG) { it[KEY_TUTORIAL_HIDDEN] = hidden }
     }
 
     companion object {

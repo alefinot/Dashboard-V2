@@ -4,10 +4,10 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.alefinot.dashboardpp.trips.editLogged
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.map
 // card, the coordinator and the service all read the same one (same shape as
 // trips/Stores.kt).
 private val Context.weatherSettingsStore: DataStore<Preferences> by preferencesDataStore("weather_settings")
+
+private const val LOG_TAG = "WeatherSettings"
 
 /**
  * What the app remembers about one unit's weather: the position it last asked about,
@@ -90,7 +92,7 @@ class WeatherSettings(context: Context) : WeatherStore, WeatherWriter {
     override suspend fun enabledNow(): Boolean = enabled.first()
 
     suspend fun setEnabled(value: Boolean) {
-        store.edit { it[KEY_ENABLED] = value }
+        store.editLogged(LOG_TAG) { it[KEY_ENABLED] = value }
     }
 
     /** The typed city plus the coordinates it resolved to, read together. */
@@ -111,7 +113,7 @@ class WeatherSettings(context: Context) : WeatherStore, WeatherWriter {
      * ages out the ordinary way — the next SAVE CITY stores one.
      */
     override suspend fun setCity(typed: String?, place: Place?) {
-        store.edit { prefs ->
+        store.editLogged(LOG_TAG) { prefs ->
             val text = typed?.trim()?.takeIf { it.isNotEmpty() }
             if (text == null) {
                 cityKeys().forEach { prefs.remove(it) }
@@ -155,7 +157,7 @@ class WeatherSettings(context: Context) : WeatherStore, WeatherWriter {
      */
     override suspend fun setLanguage(tag: String) {
         val known = PlaceLanguages.byTag(tag)?.tag ?: return
-        store.edit { it[KEY_LANGUAGE] = known }
+        store.editLogged(LOG_TAG) { it[KEY_LANGUAGE] = known }
     }
 
     /** This unit's cache row, or null when the app has never fed this unit. */
@@ -163,7 +165,7 @@ class WeatherSettings(context: Context) : WeatherStore, WeatherWriter {
         readCache(store.data.first()[stringPreferencesKey(cacheKey(unitKey))])
 
     override suspend fun saveCache(unitKey: String, cache: WeatherCache) {
-        store.edit { it[stringPreferencesKey(cacheKey(unitKey))] = encodeCache(cache) }
+        store.editLogged(LOG_TAG) { it[stringPreferencesKey(cacheKey(unitKey))] = encodeCache(cache) }
     }
 
     /**
@@ -174,7 +176,7 @@ class WeatherSettings(context: Context) : WeatherStore, WeatherWriter {
     suspend fun clearCaches(unitKeys: List<String>): Int {
         if (unitKeys.isEmpty()) return 0
         var removed = 0
-        store.edit { prefs ->
+        store.editLogged(LOG_TAG) { prefs ->
             val names = cacheKeysToRemove(prefs.asMap().keys.map { it.name }.toSet(), unitKeys)
             removed = names.size
             names.forEach { prefs.remove(stringPreferencesKey(it)) }

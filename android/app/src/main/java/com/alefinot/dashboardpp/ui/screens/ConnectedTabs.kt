@@ -1,5 +1,6 @@
 package com.alefinot.dashboardpp.ui.screens
 
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -78,6 +79,7 @@ import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.hudGlass
 import com.alefinot.dashboardpp.ui.theme.HudeFormLabel
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -127,7 +129,15 @@ fun AppShell(
     // the frame that carries a tab switch is the same mistake this file has already been
     // taught twice (see the pager's beat below).
     val link = remember { BleRuntime.link(context) }
-    val storeScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    // The handler is part of the promise: this scope outlives tab switches and every
+    // preference write and settings debounce launched from the shell rides on it, so an
+    // unexpected throw here must cost one log line, not the process (issue #66).
+    val storeScope = remember {
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.Main.immediate +
+                CoroutineExceptionHandler { _, e -> Log.w("ConnectedTabs", "store scope threw", e) },
+        )
+    }
     DisposableEffect(storeScope) { onDispose { storeScope.cancel() } }
     var schema by remember { mutableStateOf<ConfigSchema?>(null) }
     LaunchedEffect(Unit) {
