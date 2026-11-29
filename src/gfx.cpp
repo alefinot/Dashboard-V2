@@ -133,6 +133,45 @@ void LGFX_ST7789_4::loadVLWFont(const char *path) {
   }
 }
 
+// Big-endian reader for the VLW glyph records (the format is BE; LovyanGFX's
+// loader swaps each field on read).
+static uint32_t readVLWBE32(const uint8_t *p) {
+  return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) |
+         (uint32_t)p[3];
+}
+
+void measureDs15Ink(int &top, int &bottom) {
+  const uint8_t *f = DS_DIGIT_28px_vlw;
+  const uint32_t count = readVLWBE32(f);
+  if (!count || count > 512) return;  // array is not a font table: keep defaults
+  bool found = false;
+  int minTop = 0, maxBot = 0;
+  // Same walk as LovyanGFX's VLW loader: 24-byte header, then `count` records of
+  // 7 BE u32 - code point, height, width, xAdvance, dY, x offset, bitmap pointer.
+  // Only digits and the decimal point matter here; they are the whole set of
+  // glyphs the seven-segment readouts print.
+  for (uint32_t i = 0; i < count; i++) {
+    const uint8_t *g = f + 24 + i * 28;
+    uint32_t uni = readVLWBE32(g);
+    if (uni != '.' && !(uni >= '0' && uni <= '9')) continue;
+    int h = (int)readVLWBE32(g + 4);
+    int dy = (int)(int32_t)readVLWBE32(g + 16);
+    int inkTop = -dy;          // bitmap top, relative to the baseline cursor
+    int inkBot = inkTop + h;
+    if (!found) {
+      minTop = inkTop;
+      maxBot = inkBot;
+      found = true;
+    } else {
+      if (inkTop < minTop) minTop = inkTop;
+      if (inkBot > maxBot) maxBot = inkBot;
+    }
+  }
+  if (!found || maxBot <= minTop) return;
+  top = minTop;
+  bottom = maxBot;
+}
+
 // Advance-based text bounds (issue #44). This is the layout box the string will
 // occupy when printed at the cursor: *w is the advance width (textWidth), *h the
 // font line height, *y1 = -baseline (so callers can anchor by baseline) and *x1
@@ -444,19 +483,55 @@ int batteryIconTop(int centerY) {
 void drawBatteryIcon(int x, int y, float voltage, uint16_t color) {
   constexpr int iconW = BATTERY_ICON_W, iconH = BATTERY_ICON_H,
                 nippleW = BATTERY_TERMINAL_W, nippleH = BATTERY_TERMINAL_H,
-                innerX = 2, innerY = nippleH + 2, innerW = iconW - 4,
-                innerH = iconH - 4;
+                innerY = nippleH + 2, innerW = iconW - 4;
   display.fillRect(x, y, iconW, iconH + nippleH, TFT_BLACK);
   display.fillRect(x + (iconW - nippleW) / 2, y, nippleW, nippleH, color);
   display.drawRect(x, y + nippleH, iconW, iconH, color);
+  int fillH = batteryIconFillHeight(voltage);
+  if (fillH > 0) {
+    int fillY = (y + innerY) + (batteryInnerHeight() - fillH);
+    display.fillRect(x + 2, fillY, innerW, fillH, color);
+  }
+}
+
+int batteryInnerHeight(void) { return BATTERY_ICON_H - 4; }
+
+// Fill height the glyph shows for a voltage - the same maths drawBatteryIcon
+// paints with, exposed so a caller can tell whether the interior changed at all.
+int batteryIconFillHeight(float voltage) {
   float pct = 0.0f;
   if (voltage > 0.5f)
     pct = constrain((voltage - 10.5f) / 4.0f, 0.0f, 1.0f);
+  int innerH = batteryInnerHeight();
   int fillH = (int)(pct * innerH);
-  if (fillH > 0) {
-    int fillY = (y + innerY) + (innerH - fillH);
-    display.fillRect(x + innerX, fillY, innerW, fillH, color);
+  if (fillH > innerH) fillH = innerH;
+  if (fillH < 0) fillH = 0;
+  return fillH;
+}
+
+// Repaint only the rows of the interior between two fill heights: the fill grows
+// from the bottom, so a change only ever touches the band between the old and
+// the new top edge. The outline and terminal are left alone - that is what makes
+// a battery update a few pixels instead of a redraw of the whole glyph.
+void drawBatteryIconFill(int x, int y, int oldFillH, int newFillH,
+                         uint16_t color) {
+  const int innerY = y + BATTERY_TERMINAL_H + 2;
+  const int innerW = BATTERY_ICON_W - 4;
+  const int innerH = batteryInnerHeight();
+  if (oldFillH == newFillH) {
+    // Nothing moved; repaint the current fill so a colour change still shows.
+    if (newFillH > 0)
+      display.fillRect(x + 2, innerY + (innerH - newFillH), innerW, newFillH,
+                       color);
+    return;
   }
+  int topOld = innerY + (innerH - oldFillH);
+  int topNew = innerY + (innerH - newFillH);
+  int top = (topOld < topNew) ? topOld : topNew;
+  int h = ((topOld > topNew) ? topOld : topNew) - top;
+  // Growing: the band becomes the icon colour. Shrinking: it becomes background.
+  display.fillRect(x + 2, top, innerW, h,
+                   (newFillH > oldFillH) ? color : TFT_BLACK);
 }
 
 int getDayOfWeek(int y, int m, int d) {

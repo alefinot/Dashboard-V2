@@ -71,6 +71,14 @@ public:
                      int16_t *y1, uint16_t *w, uint16_t *h);
 };
 
+// Ink band of the DS-DIGIT_28px digits and decimal point, relative to a
+// baseline_left cursor. LovyanGFX places a VLW glyph's bitmap at (cursorY - dY),
+// so the printed range is [cursorY + top, cursorY + bottom) - smaller than the
+// 28 px line box that getTextBounds reports. The per-cell dirty renderer uses it
+// to wrap an erase box around one character. Measured from the compiled glyph
+// records; on an unreadable font the caller's previous values are kept.
+void measureDs15Ink(int &top, int &bottom);
+
 // ----------------------------------------------------------------------------
 // Pin assignment (ESP32 WROOM compatible)
 // ----------------------------------------------------------------------------
@@ -785,6 +793,14 @@ void fillAARoundRect(T &disp, int x, int y, int w, int h, int r, uint16_t color,
                      uint16_t bg_top = 0x0000, uint16_t bg_bottom = 0x0000);
 
 void drawBatteryIcon(int x, int y, float voltage, uint16_t color);
+
+// Interior geometry of the battery glyph, for callers that repaint only the
+// part that changed (see drawBatteryIconFill). batteryIconFillHeight() returns
+// the filled rows for a voltage, using the same maths drawBatteryIcon paints.
+int batteryInnerHeight(void);
+int batteryIconFillHeight(float voltage);
+void drawBatteryIconFill(int x, int y, int oldFillH, int newFillH,
+                         uint16_t color);
 // Battery glyph geometry (issue #48), shared by the drawing code in gfx.cpp and
 // the battery readout layout in ui.cpp. (x, y) for drawBatteryIcon is the
 // top-left of the whole glyph including the terminal; batteryIconTop() converts

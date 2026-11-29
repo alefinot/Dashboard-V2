@@ -294,42 +294,297 @@ static int16_t ds15_refY1 = 0;
 static uint16_t ds15_dotWidth = 0;
 static int16_t ds15_dotXOff = 0;
 
-// Time/date rows: each digit is right-anchored into a fixed 15px slot
-// (DS-DIGIT xAdvance) so values, ghosts and separators never shift when the
-// digits change ('1' is much narrower than '8' but shares the same slot).
-static void drawDsGhostPair(LGFX_ST7789_4 &g, int baseX, int y) {
-  g.setTextColor(ghost_color, TFT_BLACK);
-  for (int i = 0; i < 2; i++) {
-    int slotRight = baseX + 15 * (i + 1);
-    int cx = slotRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-    g.setCursor(cx, y);
-    g.print('8');
+// Time/date rows use fixed 15px slots (DS-DIGIT xAdvance) so values, ghosts and
+// separators never shift when the digits change ('1' is much narrower than '8'
+// but shares the same slot). Every other 28px readout uses the measured
+// measureDs15Cells() grid (15px advance + 1px gap).
+static const int ds15PairCells[2] = {15, 30};
+
+// ----------------------------------------------------------------------------
+// Per-cell dirty rendering for the 28px seven-segment readouts.
+//
+// Every readout used to repaint its whole cell grid on any value change: a
+// ghost pass over all cells followed by all digits, or a full-width fillRect in
+// no-ghost mode. The panel showed a black rectangle (or a ghost flash) even
+// when one digit changed. CellRunCache remembers the character currently
+// painted in each cell; drawDsCells() compares it with the new string and
+// repaints only the cells that differ, erasing the union of the old and new
+// glyph boxes so the black box wraps one character and leaves no residue.
+//
+// The cache is keyed by cell count, decimal position, base X/Y, colour and
+// ghost mode, so a layout change, a colour-ramp change or a ghost-mode toggle
+// repaints the readout cell by cell in the new state instead of leaving stale
+// pixels behind. All storage is fixed-size (no heap).
+// ----------------------------------------------------------------------------
+struct CellRunCache {
+  char shown[UI_MAX_CELLS + 1];  // value character painted per cell, 0 = blank
+  int count;                     // cells the cache describes
+  int decimalPos;                // cell that carries the '.', -1 when none
+  int x;                         // left edge of the cell grid (numAreaX)
+  int y;                         // cursor Y passed to setCursor()
+  uint16_t color;                // value colour the cells were painted in
+  bool ghost;                    // SHOW_GHOST_DIGITS the cells were painted with
+  bool valid;
+};
+
+// Cursor X of the glyph in one cell. Every readout right-anchors the glyph's
+// advance box at cellRight - 2; the advance widths come from the one-time
+// DS-DIGIT_28px measurement above.
+static int ds15GlyphX(char c, int cellRight) {
+  if (c == '.')
+    return cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
+  int d = digitIndex(c);
+  if (d < 0) return cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
+  return cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
+}
+
+static int ds15GlyphAdvance(char c) {
+  if (c == '.') return ds15_dotWidth;
+  int d = digitIndex(c);
+  return (d < 0) ? ds15_digitWidth[8] : ds15_digitWidth[d];
+}
+
+// DS-DIGIT_28px ink band, relative to a baseline_left cursor: LovyanGFX places a
+// VLW glyph's bitmap at (cursorY - dY), so the digits (dY 18, height 18) and the
+// decimal point (dY 3, height 3) all paint inside [cursorY - 18, cursorY) - nine
+// rows less than the 28px line box the old whole-readout clears used. Erasing
+// this band is what keeps a per-character box off the rows below it. The two
+// values are measured from the font's own glyph records at boot (see
+// measureDs15Ink), so a regenerated .vlw cannot leave the erase box misplaced.
+static int ds15InkTop = -18;
+static int ds15InkBot = 0;
+
+// Repaint one cell grid. `cells` holds each cell's right edge relative to
+// `numAreaX`; `cursorY` is the Y passed to setCursor(), i.e. the baseline of the
+// DS-DIGIT line (loadVLWFont selects baseline_left). `dotIndex` is the cell that
+// holds the decimal point in the ghost backdrop; -1 means the readout has none
+// (the default, `dotIndex` = `decimalPos`, suits every grid built by
+// measureDs15Cells()). Returns true when at least one cell was painted.
+static bool drawDsCells(LGFX_ST7789_4 &g, CellRunCache &st, const int *cells,
+                        int count, int numAreaX, int cursorY, const char *str,
+                        uint16_t color, int decimalPos, bool ghost,
+                        uint16_t ghostColor, bool forceAll,
+                        int dotIndex = -2) {
+  if (dotIndex == -2) dotIndex = decimalPos;
+  count = clampCells(count);
+  const int len = strlen(str);
+  char want[UI_MAX_CELLS];
+  memset(want, 0, sizeof(want));
+  const int skip = cellSkip(count, len);
+  for (int i = skip; i < len; i++) {
+    int ci = (count - len) + i;
+    if (ci < 0 || ci >= count) continue;
+    char c = str[i];
+    if (c == '.' || digitIndex(c) >= 0) want[ci] = c;
+  }
+
+  const bool full = forceAll || !st.valid || st.count != count ||
+                    st.decimalPos != dotIndex || st.x != numAreaX ||
+                    st.y != cursorY || st.color != color || st.ghost != ghost;
+
+  bool painted = false;
+  for (int ci = 0; ci < count; ci++) {
+    char oldC = st.valid ? st.shown[ci] : 0;
+    char newC = want[ci];
+    if (!full && oldC == newC) continue;
+
+    int cellRight = numAreaX + cells[ci];
+    int left = 0, right = 0;
+    bool haveBox = false;
+    auto addBox = [&](char c) {
+      if (!c) return;
+      int gx = ds15GlyphX(c, cellRight);
+      int gr = gx + ds15GlyphAdvance(c);
+      if (!haveBox) {
+        left = gx;
+        right = gr;
+        haveBox = true;
+      } else {
+        if (gx < left) left = gx;
+        if (gr > right) right = gr;
+      }
+    };
+    addBox(oldC);
+    addBox(newC);
+    char ghostC = (ci == dotIndex) ? '.' : '8';
+    if (ghost) addBox(ghostC);
+
+    if (haveBox && right > left)
+      g.fillRect(left, cursorY + ds15InkTop, right - left,
+                 ds15InkBot - ds15InkTop, TFT_BLACK);
+
+    if (ghost) {
+      g.setTextColor(ghostColor);
+      g.setCursor(ds15GlyphX(ghostC, cellRight), cursorY);
+      g.print(ghostC);
+    }
+    if (newC) {
+      g.setTextColor(color);
+      g.setCursor(ds15GlyphX(newC, cellRight), cursorY);
+      g.print(newC);
+    }
+    st.shown[ci] = newC;
+    painted = true;
+  }
+
+  if (full) {
+    st.count = count;
+    st.decimalPos = dotIndex;
+    st.x = numAreaX;
+    st.y = cursorY;
+    st.color = color;
+    st.ghost = ghost;
+    st.valid = true;
+  }
+  return painted;
+}
+
+// Bounded copy for the caches below.
+static void copyRunText(char *dst, size_t n, const char *src) {
+  size_t len = strlen(src);
+  if (len > n - 1) len = n - 1;
+  memcpy(dst, src, len);
+  dst[len] = 0;
+}
+
+// ----------------------------------------------------------------------------
+// Per-character dirty rendering for the proportional readouts (sidebar
+// temperature / fuel, satellite count). There is no fixed cell grid here, so the
+// cache stores the last string plus its left edge; a changed character repaints
+// from that character to the end of the run, because a proportional glyph whose
+// advance changed shifts everything after it. `inkTop`/`inkH` describe the band
+// the glyphs really occupy relative to `cursorY`, which keeps the erase box on
+// the text instead of the whole font line box.
+// ----------------------------------------------------------------------------
+struct TextRunCache {
+  char shown[20];
+  int x;
+  int y;
+  uint16_t color;
+  bool valid;
+};
+
+static bool drawTextRun(LGFX_ST7789_4 &g, TextRunCache &st, int anchorX,
+                        int cursorY, int align, const char *str,
+                        uint16_t color, int inkTop, int inkH, bool forceAll) {
+  const int newW = g.textWidth(str);
+  const int newX = applyAlign(anchorX, newW, align);
+  const size_t maxLen = sizeof(st.shown) - 1;
+  const size_t newLen = strlen(str);
+  const bool full = forceAll || !st.valid || st.color != color ||
+                    st.y != cursorY || st.x != newX || newLen > maxLen;
+
+  if (!full) {
+    if (strcmp(st.shown, str) == 0) return false;
+    // First character that differs; the whole suffix from there may shift.
+    size_t p = 0;
+    while (p < newLen && st.shown[p] && st.shown[p] == str[p]) p++;
+    char prefix[sizeof(st.shown)];
+    if (p > 0) {
+      memcpy(prefix, str, p);
+      prefix[p] = 0;
+    }
+    int prefixW = (p > 0) ? g.textWidth(prefix) : 0;
+    int x = newX + prefixW;
+    int oldTailW = g.textWidth(st.shown + p);
+    int newTailW = g.textWidth(str + p);
+    int w = (oldTailW > newTailW) ? oldTailW : newTailW;
+    if (w > 0 && inkH > 0) g.fillRect(x, cursorY + inkTop, w, inkH, TFT_BLACK);
+    if (newTailW > 0) {
+      g.setTextColor(color);
+      g.setCursor(x, cursorY);
+      g.print(str + p);
+    }
+    copyRunText(st.shown, sizeof(st.shown), str);
+    return true;
+  }
+
+  // Full repaint: erase the union of the old and new run boxes, then draw the
+  // whole string. The union is what makes a width change (a right- or
+  // centre-aligned run moves sideways) leave no glyph of the old value behind.
+  int oldW = st.valid ? g.textWidth(st.shown) : 0;
+  int oldX = st.valid ? st.x : newX;
+  int left = (oldX < newX) ? oldX : newX;
+  int right = (oldX + oldW > newX + newW) ? (oldX + oldW) : (newX + newW);
+  if (right > left && inkH > 0)
+    g.fillRect(left, cursorY + inkTop, right - left, inkH, TFT_BLACK);
+  if (newLen > 0) {
+    g.setTextColor(color);
+    g.setCursor(newX, cursorY);
+    g.print(str);
+  }
+  st.x = newX;
+  st.y = cursorY;
+  st.color = color;
+  st.valid = true;
+  copyRunText(st.shown, sizeof(st.shown), str);
+  return true;
+}
+
+// Static text that only needs a redraw when it actually changes. Used for the
+// clock/date separators; the caller has already cleared the old position on a
+// layout change. Drawing is transparent (single-argument setTextColor), so a
+// colour-only change on the same glyph at the same spot repaints identical
+// pixels and cannot leave a smudge.
+struct StaticTextCache {
+  char text[20];
+  int x;
+  int y;
+  uint16_t color;
+  bool valid;
+};
+
+static bool drawStaticText(LGFX_ST7789_4 &g, StaticTextCache &st, int x, int y,
+                           const char *text, uint16_t color, bool force) {
+  if (!force && st.valid && st.x == x && st.y == y && st.color == color &&
+      strcmp(st.text, text) == 0)
+    return false;
+  g.setTextColor(color);
+  g.setCursor(x, y);
+  g.print(text);
+  copyRunText(st.text, sizeof(st.text), text);
+  st.x = x;
+  st.y = y;
+  st.color = color;
+  st.valid = true;
+  return true;
+}
+
+// Battery glyph cache: the outline only needs repainting when the glyph moves or
+// changes colour; a fill-height change repaints just the rows that moved (see
+// drawBatteryIconFill in gfx.cpp). Fixed-size storage, no heap.
+struct BatteryIconCache {
+  int x;
+  int y;
+  int fill;
+  uint16_t color;
+  bool valid;
+};
+
+static void drawBatteryIconCached(BatteryIconCache &st, int x, int y,
+                                  float voltage, uint16_t color, bool forceAll) {
+  const int fill = batteryIconFillHeight(voltage);
+  if (forceAll || !st.valid || st.x != x || st.y != y || st.color != color) {
+    drawBatteryIcon(x, y, voltage, color);
+    st.x = x;
+    st.y = y;
+    st.color = color;
+    st.fill = fill;
+    st.valid = true;
+    return;
+  }
+  if (st.fill != fill) {
+    drawBatteryIconFill(x, y, st.fill, fill, color);
+    st.fill = fill;
   }
 }
 
-static void drawDsDigitPair(LGFX_ST7789_4 &g, const char *str, int baseX, int y) {
-  for (int i = 0; i < 2; i++) {
-    char c = (str[i] != '\0') ? str[i] : '-';
-    int slotRight = baseX + 15 * (i + 1);
-    if (!SHOW_GHOST_DIGITS) {
-      // No ghosts: erase the full slot with the widest glyph ('8') in black
-      // before drawing the value, so a narrow digit ('1') never leaves
-      // residue from a previously wider one.
-      int ex = slotRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-      g.setTextColor(TFT_BLACK);
-      g.setCursor(ex, y);
-      g.print('8');
-    }
-    int d = digitIndex(c);
-    if (d < 0) continue;  // '-' is the blank placeholder; anything else is junk
-    int cx = slotRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-    if (SHOW_GHOST_DIGITS)
-      g.setTextColor(TFT_WHITE);
-    else
-      g.setTextColor(TFT_WHITE, TFT_BLACK);
-    g.setCursor(cx, y);
-    g.print(c);
-  }
+// A two-digit time/date group: fixed 15px slots, no decimal cell, value colour
+// always white, so only the painted value and the ghost mode can dirty a cell.
+static void drawDsPair(LGFX_ST7789_4 &g, CellRunCache &st, const char *str,
+                       int baseX, int cursorY, bool forceAll) {
+  drawDsCells(g, st, ds15PairCells, 2, baseX, cursorY, str, TFT_WHITE, -1,
+              SHOW_GHOST_DIGITS, ghost_color, forceAll);
 }
 
 // ----------------------------------------------------------------------------
@@ -676,6 +931,9 @@ void updateBigDisplay(const SensorSnapshot &snap) {
     display.getTextBounds("0", 0, 0, &bx1, &ds15_refY1, &bw, &bh);
     display.getTextBounds(".", 0, 0, &bx1, &by1, &ds15_dotWidth, &bh);
     ds15_dotXOff = bx1;
+    // Ink band of the glyphs this font can print in a readout, for the tight
+    // per-cell erase boxes (getTextBounds only gives the advance/line box).
+    measureDs15Ink(ds15InkTop, ds15InkBot);
   }
   bool timeRowChanged = displaySnap.localHour != lastHour ||
                         displaySnap.minute != lastMin ||
@@ -756,43 +1014,35 @@ void updateBigDisplay(const SensorSnapshot &snap) {
     lastDateWidth = dateW;
     lastDateY = dateY;
 
+    // One cache per two-digit group: a cell is repainted only when the digit in
+    // it changes, so a minute tick touches the ones column alone.
+    static CellRunCache hourRun = {}, minRun = {}, dayRun = {}, monthRun = {},
+                        yearRun = {};
+    static StaticTextCache colonRun = {}, sep1Run = {}, sep2Run = {};
     if (SHOW_ELEMENT_TIME) {
       drawClockIcon(timeX, timeY - 18, TFT_WHITE);
       display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-      if (SHOW_GHOST_DIGITS) {
-        drawDsGhostPair(display, tDigitsX, timeY);
-        drawDsGhostPair(display, tMinX, timeY);
-      }
-      drawDsDigitPair(display, hourStr, tDigitsX, timeY);
-      drawDsDigitPair(display, minStr, tMinX, timeY);
+      drawDsPair(display, hourRun, hourStr, tDigitsX, timeY, forceDraw);
+      drawDsPair(display, minRun, minStr, tMinX, timeY, forceDraw);
       drawDebugBox(display, timeX - 2, timeY + timeClearOfsY + 2, timeW + 12, timeClearH - 4);
     }
 
     if (SHOW_ELEMENT_DATE) {
       drawCalendarIcon(dateX, dateY - 18, TFT_WHITE);
       display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-      if (SHOW_GHOST_DIGITS) {
-        drawDsGhostPair(display, dDayX, dateY);
-        drawDsGhostPair(display, dMonthX, dateY);
-        drawDsGhostPair(display, dYearX, dateY);
-      }
-      drawDsDigitPair(display, dayStr, dDayX, dateY);
-      drawDsDigitPair(display, monthStr, dMonthX, dateY);
-      drawDsDigitPair(display, yearStr, dYearX, dateY);
+      drawDsPair(display, dayRun, dayStr, dDayX, dateY, forceDraw);
+      drawDsPair(display, monthRun, monthStr, dMonthX, dateY, forceDraw);
+      drawDsPair(display, yearRun, yearStr, dYearX, dateY, forceDraw);
     }
 
-    // Draw separators in Conthrax font (single switch)
+    // Draw separators in Conthrax font (single switch). Static glyphs: painted
+    // only when their position or colour changes.
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
-    display.setTextColor(TFT_WHITE, TFT_BLACK);
-    if (SHOW_ELEMENT_TIME) {
-      display.setCursor(tColonX, timeY);
-      display.print(":");
-    }
+    if (SHOW_ELEMENT_TIME)
+      drawStaticText(display, colonRun, tColonX, timeY, ":", TFT_WHITE, forceDraw);
     if (SHOW_ELEMENT_DATE) {
-      display.setCursor(dSep1X, dateY);
-      display.print("/");
-      display.setCursor(dSep2X, dateY);
-      display.print("/");
+      drawStaticText(display, sep1Run, dSep1X, dateY, "/", TFT_WHITE, forceDraw);
+      drawStaticText(display, sep2Run, dSep2X, dateY, "/", TFT_WHITE, forceDraw);
       drawDebugBox(display, dateX - 2, dateY + dateClearOfsY + 2, dateW + 4, dateClearH - 4);
     }
   }
@@ -963,6 +1213,7 @@ if (!vlw120Ready) {
   static int lastFuelPct = -1;
   static int lastEngineTemp = -999;
   static int lastTempValW = 0;
+  static TextRunCache tempRun = {}, fuelRun = {};  // sidebar value text caches
   static float animTempFill = 0.0f;
   static float animFuelFill = 0.0f;
   static int lastTempFillH = 0;
@@ -1091,24 +1342,18 @@ if (!vlw120Ready) {
              tempUnitLabel(UNITS_IMPERIAL));
     int valW = display.textWidth(valBuf);
     int unitW = valW - tempTextW;   // gap + "c"
-    // Redraw the number/unit only when the value changed: repainting it on
-    // every ease frame makes the digits blink. The unit band (from the new
-    // number's right edge) is cleared before redrawing so a narrower value
-    // leaves no residue; the number cells repaint themselves via their own
-    // glyph backgrounds.
     int pad = ((lastTempValW > tempTextW) ? lastTempValW : tempTextW) + unitW + 6;
-    if (tempSigChanged || forceDraw) {
-      lastTempValW = tempTextW;
-      int circleX = numStartX + tempTextW + 5;
-      display.fillRect(numStartX + tempTextW, barY + barH - 12, pad - tempTextW, 13, TFT_BLACK);
-      display.setTextColor(tempColor, TFT_BLACK);
-      display.setTextDatum(BL_DATUM);
-      display.setTextPadding(0);
-      display.drawString(valBuf, numStartX, barY + barH);
-
+    lastTempValW = tempTextW;
+    // Per-character repaint of "NN  C": only the digits that changed (plus the
+    // unit tail they shift, because the glyphs are proportional) are erased and
+    // redrawn. The band is two rows taller than the glyphs so the degree circle
+    // below sits inside it and a moving number cannot leave half of it behind.
+    if (drawTextRun(display, tempRun, numStartX, barY + barH, ALIGN_LEFT,
+                    valBuf, tempColor, -13, 13, forceDraw)) {
       // Degree circle centered in the 10 px gap between number and "c";
       // drawn last so nothing repaints over it.
-      drawAACircle(display, circleX, barY + barH - 10, 2, tempColor);
+      drawAACircle(display, numStartX + tempTextW + 5, barY + barH - 10, 2,
+                   tempColor);
     }
     drawDebugBox(display, barX - 2, barY - 2, barW + 4 + 6 + pad, barH + 4);
   }
@@ -1155,12 +1400,11 @@ if (!vlw120Ready) {
     char fBuf[10];
     snprintf(fBuf, sizeof(fBuf), "%d%%", currentFuel);
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    display.setTextColor(fuelColor, TFT_BLACK);
-
-    display.setTextDatum(BR_DATUM);
-    display.setTextPadding(48);
-    display.drawString(fBuf, barX - 5, barY + barH);
-    display.setTextPadding(0);
+    // Per-character repaint of "NN%" (right-aligned at the bar): only the digits
+    // that changed are erased and redrawn, inside the glyph band, so the bar
+    // outline next to it and the rows above/below stay untouched.
+    drawTextRun(display, fuelRun, barX - 5, barY + barH, ALIGN_RIGHT, fBuf,
+                fuelColor, -11, 11, forceDraw);
     int fuelTxtW = display.textWidth(fBuf);
     drawDebugBox(display, barX - 5 - fuelTxtW - 2, barY - 2, barW + 9 + fuelTxtW, barH + 4);
   }
@@ -1282,6 +1526,7 @@ if (!vlw120Ready) {
   // -- Satellite count (icon with the count rendered below in Conthrax 10px,
   // same compact style as the accel badge) --
   static int satIconX = -1, satIconY = -1; // where the icon currently is
+  static TextRunCache satRun = {};         // last value printed under the icon
   bool satIconRedraw = (satIconX != satX || satIconY != satY);
   if (SHOW_ELEMENT_SAT && (forceDraw || (IN_BAND_BUDGET &&
       (displaySat != lastSat || forceDrawSat)))) {
@@ -1302,15 +1547,11 @@ if (!vlw120Ready) {
     if (satVal < 0) satVal = 0;
     char satStr[8];
     snprintf(satStr, sizeof(satStr), "%d", satVal);
-    char satWidest[4] = {0};  // '8' x satDigits: the widest value it can print
-    for (int i = 0; i < satDigits; i++) satWidest[i] = '8';
     int16_t bx1_s, by1_s;
     uint16_t bw1_s, bh1_s;
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
     display.getTextBounds(satStr, 0, 0, &bx1_s, &by1_s, &bw1_s, &bh1_s);
     int iconX = satX + (w_sat_max - 16) / 2;
-    // bx1_s is a documented zero (issue #44), kept as the compensation slot.
-    int drawX = satX + (w_sat_max - bw1_s) / 2 - bx1_s;
     int drawY = satY + 19 - by1_s;
     if (forceDraw || satIconRedraw) {
       // The icon is static; repaint it only when first drawn or when its
@@ -1320,20 +1561,13 @@ if (!vlw120Ready) {
       drawSatelliteIcon(iconX, satY + 1, TFT_WHITE);
       satIconX = satX;
       satIconY = satY;
-    } else {
-      // Value change only: clear a box covering the widest value this readout
-      // can show (satWidest) plus 2px padding. by1_s is negative (-baseline),
-      // so the text cell starts at drawY + by1_s; anchoring the box there
-      // (instead of below the glyphs) prevents a narrower value from leaving
-      // residue from a wider one. The icon is left alone.
-      int satBoxW = display.textWidth(satWidest) + 2;
-      display.fillRect(satX + (w_sat_max - satBoxW) / 2,
-                        drawY + by1_s - 1,
-                        satBoxW, bh1_s + 2, TFT_BLACK);
     }
-    display.setTextColor(TFT_WHITE, TFT_BLACK);
-    display.setCursor(drawX, drawY);
-    display.print(satStr);
+    // Per-character: only the digits that changed are erased and repainted, each
+    // erase box sized to the text band (by1_s is -baseline, bh1_s the line box),
+    // so the satellite icon above and the rows below are never touched.
+    drawTextRun(display, satRun, satX + w_sat_max / 2, drawY, ALIGN_CENTER,
+                satStr, TFT_WHITE, by1_s - 1, (int)bh1_s + 2,
+                forceDraw || satIconRedraw);
     drawDebugBox(display, satX - 1, satY - 1, w_sat_max + 2, h_sat_max + 2);
   }
 
@@ -1362,6 +1596,8 @@ if (!vlw120Ready) {
   // -- Timer --
   static int tmrCells[MAX_CELLS] = {0};
   static int tmrCellW = 0, tmrCellsCount = 0;
+  static CellRunCache tmrRun = {};
+  static StaticTextCache tmrUnitTxt = {};
   if (layoutReset) tmrCellsCount = 0;
   if (tmrCellsCount == 0) {
     tmrCellsCount = clampCells(TMR_INT_DIGITS + 1 + TMR_DEC_DIGITS);
@@ -1382,55 +1618,23 @@ if (!vlw120Ready) {
             ? TFT_YELLOW
             : ((displayAccelState == FINISHED) ? TFT_GREEN : TFT_WHITE);
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    if (SHOW_GHOST_DIGITS) {
-      display.setTextColor(ghost_color, TFT_BLACK);
-      for (int ci = 0; ci < tmrCellsCount; ci++) {
-        int cellRight = tmrX + tmrCells[ci];
-        char gc = (ci == TMR_INT_DIGITS) ? '.' : '8';
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setCursor(cx, tmrY - ds15_refY1);
-        display.print(gc);
-      }
-    } else {
-      display.fillRect(tmrX - 1, tmrY - 1, w_tmr_max + 2, h_tmr_max + 2, TFT_BLACK);
-    }
-    int len = strlen(tmrStr);
-    if (SHOW_GHOST_DIGITS)
-      display.setTextColor(timerColor);
-    else
-      display.setTextColor(timerColor, TFT_BLACK);
-    for (int i = cellSkip(tmrCellsCount, len); i < len; i++) {
-      char c = tmrStr[i];
-      int cellIdx = (tmrCellsCount - len) + i;
-      int cellRight = tmrX + tmrCells[cellIdx];
-      int cx;
-      if (c == '.') {
-        cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-      } else {
-        int d = digitIndex(c);
-        if (d < 0) continue;  // non-digit: leave the cell as the ghost painted it
-        cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-      }
-      display.setCursor(cx, tmrY - ds15_refY1);
-      display.print(c);
-    }
+    drawDsCells(display, tmrRun, tmrCells, tmrCellsCount, tmrX,
+                tmrY - ds15_refY1, tmrStr, timerColor, TMR_INT_DIGITS,
+                SHOW_GHOST_DIGITS, ghost_color, forceDraw);
+    // Static " S" unit: repaints only on a full redraw or when the grid moves.
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    display.setTextColor(timerColor, TFT_BLACK);
     int sRight = tmrX + tmrCells[tmrCellsCount - 1];
-    int sCx = sRight - 2;
-    display.setCursor(sCx, tmrY - ds15_refY1);
-    display.print(" S");
+    drawStaticText(display, tmrUnitTxt, sRight - 2, tmrY - ds15_refY1, " S",
+                   timerColor, forceDraw);
     drawDebugBox(display, badgeX - 1, tmrY - 2, tmrTotalW + 2, ((h_badge_max > h_tmr_max) ? h_badge_max : h_tmr_max) + 3);
   }
 
   // -- Battery voltage --
   static int batCells[MAX_CELLS] = {0};
   static int batCellW = 0, batCellsCount = 0;
+  static CellRunCache batRun = {};
+  static StaticTextCache batUnitTxt = {};
+  static BatteryIconCache batIcon = {};
   if (layoutReset) batCellsCount = 0;
   if (batCellsCount == 0) {
     batCellsCount = clampCells(BAT_INT_DIGITS + 1 + BAT_DEC_DIGITS);
@@ -1458,51 +1662,16 @@ if (!vlw120Ready) {
     int batClearTop = batY + ds15_refY1 - 3;
     int batClearH = h_bat_max + 6;
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-
-    if (SHOW_GHOST_DIGITS) {
-      display.setTextColor(ghost_color, TFT_BLACK);
-      for (int ci = 0; ci < batCellsCount; ci++) {
-        int cellRight = (batX + 14) + batCells[ci];
-        char gc = (ci == BAT_INT_DIGITS) ? '.' : '8';
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setCursor(cx, batY);
-        display.print(gc);
-      }
-    } else {
-      display.fillRect(batX, batClearTop, w_bat_max, batClearH, TFT_BLACK);
-    }
-    int len = strlen(batStr);
-    if (SHOW_GHOST_DIGITS)
-      display.setTextColor(batColor);
-    else
-      display.setTextColor(batColor, TFT_BLACK);
-    for (int i = cellSkip(batCellsCount, len); i < len; i++) {
-      char c = batStr[i];
-      int cellIdx = (batCellsCount - len) + i;
-      int cellRight = (batX + 14) + batCells[cellIdx];
-      int cx;
-      if (c == '.') {
-        cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-      } else {
-        int d = digitIndex(c);
-        if (d < 0) continue;  // non-digit: leave the cell as the ghost painted it
-        cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-      }
-      display.setCursor(cx, batY);
-      display.print(c);
-    }
+    drawDsCells(display, batRun, batCells, batCellsCount, batX + 14, batY,
+                batStr, batColor, BAT_INT_DIGITS, SHOW_GHOST_DIGITS,
+                ghost_color, forceDraw);
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
     int batRight = (batX + 14) + batCells[batCellsCount - 1];
-    display.setCursor(batRight - 2, batY);
-    display.setTextColor(batColor, TFT_BLACK);
-    display.print(" V");
+    drawStaticText(display, batUnitTxt, batRight - 2, batY, " V", batColor,
+                   forceDraw);
     int iconCY = batY + ds15_refY1 + (h_bat_max / 2);
-    drawBatteryIcon(batX, batteryIconTop(iconCY), displayBat, batColor);
+    drawBatteryIconCached(batIcon, batX, batteryIconTop(iconCY), displayBat,
+                          batColor, forceDraw);
     drawDebugBox(display, batX, batClearTop, w_bat_max, batClearH);
   }
 
@@ -1545,6 +1714,7 @@ if (!vlw120Ready) {
     }
     static int instCells[MAX_CELLS] = {0};
     static int instCellW = 0, instCellsCount = 0;
+    static CellRunCache instRun = {};
     if (layoutReset) instCellsCount = 0;
     if (instCellsCount == 0) {
       instCellsCount = clampCells(INST_INT_DIGITS + 1 + INST_DEC_DIGITS);
@@ -1561,49 +1731,12 @@ if (!vlw120Ready) {
     int currentInstWidth = instCellW + 4 + w_right_ist;
     int instNumAreaX = applyAlign(instCenterX, currentInstWidth, ALIGN_INST_KML);
 
-    int clearInstH = ds15_fontH + 8;
-
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    if (SHOW_GHOST_DIGITS) {
-      display.setTextColor(ghost_color, TFT_BLACK);
-      for (int ci = 0; ci < instCellsCount; ci++) {
-        int cellRight = instNumAreaX + instCells[ci];
-        char gc = (ci == INST_INT_DIGITS) ? '.' : '8';
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setCursor(cx, instY);
-        display.print(gc);
-      }
-    } else {
-      // Erase only the digit cells; the static badge/unit column to the right
-      // must never be covered (it is drawn once on forceDraw, not per update).
-      display.fillRect(instNumAreaX - 2, instY - clearInstH + 4, instCellW + 4,
-                       clearInstH, TFT_BLACK);
-    }
-    int instLen = strlen(instStr);
-    if (SHOW_GHOST_DIGITS)
-      display.setTextColor(TFT_CYAN);
-    else
-      display.setTextColor(TFT_CYAN, TFT_BLACK);
-    for (int i = cellSkip(instCellsCount, instLen); i < instLen; i++) {
-      char c = instStr[i];
-      int cellIdx = (instCellsCount - instLen) + i;
-      int cellRight = instNumAreaX + instCells[cellIdx];
-      int cx;
-      if (c == '.') {
-        cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-      } else {
-        int d = digitIndex(c);
-        if (d < 0) continue;  // non-digit: leave the cell as the ghost painted it
-        cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-      }
-      display.setCursor(cx, instY);
-      display.print(c);
-    }
+    // Per-cell repaint. The static badge/unit column to the right is never
+    // touched: each erase box stops at the cell's right edge.
+    drawDsCells(display, instRun, instCells, instCellsCount, instNumAreaX, instY,
+                instStr, TFT_CYAN, INST_INT_DIGITS, SHOW_GHOST_DIGITS,
+                ghost_color, forceDraw);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
@@ -1666,6 +1799,7 @@ if (!vlw120Ready) {
     }
     static int avgCells[MAX_CELLS] = {0};
     static int avgCellW = 0, avgCellsCount = 0;
+    static CellRunCache avgRun = {};
     if (layoutReset) avgCellsCount = 0;
     if (avgCellsCount == 0) {
       avgCellsCount = clampCells(AVG_INT_DIGITS + 1 + AVG_DEC_DIGITS);
@@ -1682,49 +1816,12 @@ if (!vlw120Ready) {
     int currentAvgWidth = avgCellW + 4 + w_right_avg;
     int avgNumAreaX = applyAlign(avgCenterX, currentAvgWidth, ALIGN_AVG_KML);
 
-    int clearAvgH = ds15_fontH + 8;
-
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    if (SHOW_GHOST_DIGITS) {
-      display.setTextColor(ghost_color, TFT_BLACK);
-      for (int ci = 0; ci < avgCellsCount; ci++) {
-        int cellRight = avgNumAreaX + avgCells[ci];
-        char gc = (ci == AVG_INT_DIGITS) ? '.' : '8';
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setCursor(cx, avgY);
-        display.print(gc);
-      }
-    } else {
-      // Erase only the digit cells; the static badge/unit column to the right
-      // must never be covered (it is drawn once on forceDraw, not per update).
-      display.fillRect(avgNumAreaX - 2, avgY - clearAvgH + 4, avgCellW + 4,
-                       clearAvgH, TFT_BLACK);
-    }
-    int avgLen = strlen(avgStr);
-    if (SHOW_GHOST_DIGITS)
-      display.setTextColor(TFT_YELLOW);
-    else
-      display.setTextColor(TFT_YELLOW, TFT_BLACK);
-    for (int i = cellSkip(avgCellsCount, avgLen); i < avgLen; i++) {
-      char c = avgStr[i];
-      int cellIdx = (avgCellsCount - avgLen) + i;
-      int cellRight = avgNumAreaX + avgCells[cellIdx];
-      int cx;
-      if (c == '.') {
-        cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-      } else {
-        int d = digitIndex(c);
-        if (d < 0) continue;  // non-digit: leave the cell as the ghost painted it
-        cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-      }
-      display.setCursor(cx, avgY);
-      display.print(c);
-    }
+    // Per-cell repaint; the static badge/unit column to the right is never
+    // covered, every erase box stops at its own cell's right edge.
+    drawDsCells(display, avgRun, avgCells, avgCellsCount, avgNumAreaX, avgY,
+                avgStr, TFT_YELLOW, AVG_INT_DIGITS, SHOW_GHOST_DIGITS,
+                ghost_color, forceDraw);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
@@ -1784,6 +1881,7 @@ if (!vlw120Ready) {
     }
     static int avgSpdCells[MAX_CELLS] = {0};
     static int avgSpdCellW = 0, avgSpdCellsCount = 0;
+    static CellRunCache avgSpdRun = {};
     if (layoutReset) avgSpdCellsCount = 0;
     if (avgSpdCellsCount == 0) {
       avgSpdCellsCount = clampCells(AVG_SPEED_INT_DIGITS + (AVG_SPEED_DEC_DIGITS > 0 ? 1 + AVG_SPEED_DEC_DIGITS : 0));
@@ -1804,66 +1902,13 @@ if (!vlw120Ready) {
     int currentAvgSpdWidth = avgSpdCellW + 4 + w_right_avgSpd;
     int avgSpdNumAreaX = applyAlign(avgSpdCenterX, currentAvgSpdWidth, ALIGN_AVG_SPEED);
 
-    int clearAvgSpdH = ds15_fontH + 8;
-
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    int avgSpdLen = strlen(avgSpdStr);
-    if (SHOW_GHOST_DIGITS) {
-      // Single merged pass per cell: the ghost '8' (solid black, erases the
-      // cell) is painted first, then the value digit transparently on top, so
-      // the dim ghost stays visible around the digit and no intermediate
-      // all-ghosts frame exists.
-      int spdOfs = cellSkip(avgSpdCellsCount, avgSpdLen);  // dropped leading chars
-      int leadingGap = avgSpdCellsCount - (avgSpdLen - spdOfs);
-      for (int ci = 0; ci < avgSpdCellsCount; ci++) {
-        char gc = (AVG_SPEED_DEC_DIGITS > 0 && ci == AVG_SPEED_INT_DIGITS) ? '.' : '8';
-        int cellRight = avgSpdNumAreaX + avgSpdCells[ci];
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setTextColor(ghost_color, TFT_BLACK);
-        display.setCursor(cx, avgSpdY);
-        display.print(gc);
-        if (ci >= leadingGap) {
-          char c = avgSpdStr[spdOfs + ci - leadingGap];
-          int cx2;
-          if (c == '.') {
-            cx2 = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-          } else {
-            int d = digitIndex(c);
-            if (d < 0) continue;  // non-digit: the ghost '8' stays
-            cx2 = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-          }
-          display.setTextColor(TFT_YELLOW);
-          display.setCursor(cx2, avgSpdY);
-          display.print(c);
-        }
-      }
-    } else {
-      // Erase only the digit cells; the static badge/unit column to the right
-      // must never be covered (it is drawn once on forceDraw, not per update).
-      display.fillRect(avgSpdNumAreaX - 2, avgSpdY - clearAvgSpdH + 4,
-                       avgSpdCellW + 4, clearAvgSpdH, TFT_BLACK);
-      display.setTextColor(TFT_YELLOW, TFT_BLACK);
-      for (int i = cellSkip(avgSpdCellsCount, avgSpdLen); i < avgSpdLen; i++) {
-        char c = avgSpdStr[i];
-        int cellIdx = (avgSpdCellsCount - avgSpdLen) + i;
-        int cellRight = avgSpdNumAreaX + avgSpdCells[cellIdx];
-        int cx;
-        if (c == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          int d = digitIndex(c);
-          if (d < 0) continue;  // non-digit: leave the cell as the erase painted it
-          cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-        }
-        display.setCursor(cx, avgSpdY);
-        display.print(c);
-      }
-    }
+    // Per-cell repaint; the static badge/unit column to the right is never
+    // covered, every erase box stops at its own cell's right edge.
+    drawDsCells(display, avgSpdRun, avgSpdCells, avgSpdCellsCount,
+                avgSpdNumAreaX, avgSpdY, avgSpdStr, TFT_YELLOW,
+                AVG_SPEED_INT_DIGITS, SHOW_GHOST_DIGITS, ghost_color, forceDraw,
+                AVG_SPEED_DEC_DIGITS > 0 ? AVG_SPEED_INT_DIGITS : -1);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
@@ -1933,6 +1978,7 @@ if (!vlw120Ready) {
     }
     static int maxSpdCells[MAX_CELLS] = {0};
     static int maxSpdCellW = 0, maxSpdCellsCount = 0;
+    static CellRunCache maxSpdRun = {};
     if (layoutReset) maxSpdCellsCount = 0;
     if (maxSpdCellsCount == 0) {
       maxSpdCellsCount = clampCells(MAX_SPEED_INT_DIGITS + (MAX_SPEED_DEC_DIGITS > 0 ? 1 + MAX_SPEED_DEC_DIGITS : 0));
@@ -1953,63 +1999,13 @@ if (!vlw120Ready) {
     int currentMaxSpdWidth = maxSpdCellW + 4 + w_right_maxSpd;
     int maxSpdNumAreaX = applyAlign(maxSpdCenterX, currentMaxSpdWidth, ALIGN_MAX_SPEED);
 
-    int clearMaxSpdH = ds15_fontH + 8;
-
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    int maxSpdLen = strlen(maxSpdStr);
-    if (SHOW_GHOST_DIGITS) {
-      // Single merged pass per cell: ghost '8' (solid black) then value on top.
-      int spdOfs = cellSkip(maxSpdCellsCount, maxSpdLen);  // dropped leading chars
-      int leadingGap = maxSpdCellsCount - (maxSpdLen - spdOfs);
-      for (int ci = 0; ci < maxSpdCellsCount; ci++) {
-        char gc = (MAX_SPEED_DEC_DIGITS > 0 && ci == MAX_SPEED_INT_DIGITS) ? '.' : '8';
-        int cellRight = maxSpdNumAreaX + maxSpdCells[ci];
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setTextColor(ghost_color, TFT_BLACK);
-        display.setCursor(cx, maxSpdY);
-        display.print(gc);
-        if (ci >= leadingGap) {
-          char c = maxSpdStr[spdOfs + ci - leadingGap];
-          int cx2;
-          if (c == '.') {
-            cx2 = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-          } else {
-            int d = digitIndex(c);
-            if (d < 0) continue;  // non-digit: the ghost '8' stays
-            cx2 = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-          }
-          display.setTextColor(TFT_MAGENTA);
-          display.setCursor(cx2, maxSpdY);
-          display.print(c);
-        }
-      }
-    } else {
-      // Erase only the digit cells; the static badge/unit column to the right
-      // must never be covered (drawn once on forceDraw, not per update).
-      display.fillRect(maxSpdNumAreaX - 2, maxSpdY - clearMaxSpdH + 4,
-                       maxSpdCellW + 4, clearMaxSpdH, TFT_BLACK);
-      display.setTextColor(TFT_MAGENTA, TFT_BLACK);
-      for (int i = cellSkip(maxSpdCellsCount, maxSpdLen); i < maxSpdLen; i++) {
-        char c = maxSpdStr[i];
-        int cellIdx = (maxSpdCellsCount - maxSpdLen) + i;
-        int cellRight = maxSpdNumAreaX + maxSpdCells[cellIdx];
-        int cx;
-        if (c == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          int d = digitIndex(c);
-          if (d < 0) continue;  // non-digit: leave the cell as the erase painted it
-          cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-        }
-        display.setCursor(cx, maxSpdY);
-        display.print(c);
-      }
-    }
+    // Per-cell repaint; the static badge/unit column to the right is never
+    // covered, every erase box stops at its own cell's right edge.
+    drawDsCells(display, maxSpdRun, maxSpdCells, maxSpdCellsCount,
+                maxSpdNumAreaX, maxSpdY, maxSpdStr, TFT_MAGENTA,
+                MAX_SPEED_INT_DIGITS, SHOW_GHOST_DIGITS, ghost_color, forceDraw,
+                MAX_SPEED_DEC_DIGITS > 0 ? MAX_SPEED_INT_DIGITS : -1);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
@@ -2068,6 +2064,8 @@ if (!vlw120Ready) {
     }
     static int fuelCells[MAX_CELLS] = {0};
     static int fuelCellW = 0, fuelCellsCount = 0;
+    static CellRunCache fuelRun = {};
+    static StaticTextCache fuelUnitTxt = {};
     if (layoutReset) fuelCellsCount = 0;
     if (fuelCellsCount == 0) {
       fuelCellsCount = clampCells(FUEL_INT_DIGITS + 1 + FUEL_DEC_DIGITS);
@@ -2081,52 +2079,17 @@ if (!vlw120Ready) {
     int fuelNumAreaX = applyAlign(fuelCenterX, totalW, ALIGN_FUEL_LTRS);
     int unitX = fuelNumAreaX + fuelCellW + 4;
 
-    int clearY = fuelY + std::min((int)ds15_refY1, -18) - 2;
-    int clearW = fuelCellW + 4 + w_fuel_unit;
-    int clearX = fuelCenterX - (clearW / 2) - 4;
-
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    if (SHOW_GHOST_DIGITS) {
-      display.setTextColor(ghost_color, TFT_BLACK);
-      for (int ci = 0; ci < fuelCellsCount; ci++) {
-        int cellRight = fuelNumAreaX + fuelCells[ci];
-        char gc = (ci == FUEL_INT_DIGITS) ? '.' : '8';
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setCursor(cx, fuelY);
-        display.print(gc);
-      }
-    } else {
-      display.fillRect(clearX, clearY, clearW + 8, ds15_fontH + 12, TFT_BLACK);
-    }
-    int fuelLen = strlen(fuelStr);
-    if (SHOW_GHOST_DIGITS)
-      display.setTextColor(TFT_CYAN);
-    else
-      display.setTextColor(TFT_CYAN, TFT_BLACK);
-    for (int i = cellSkip(fuelCellsCount, fuelLen); i < fuelLen; i++) {
-      char c = fuelStr[i];
-      int cellIdx = (fuelCellsCount - fuelLen) + i;
-      int cellRight = fuelNumAreaX + fuelCells[cellIdx];
-      int cx;
-      if (c == '.') {
-        cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-      } else {
-        int d = digitIndex(c);
-        if (d < 0) continue;  // non-digit: leave the cell as the ghost painted it
-        cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-      }
-      display.setCursor(cx, fuelY);
-      display.print(c);
-    }
+    // Per-cell: only the digits that changed are erased and repainted. Every
+    // erase box stops at the cell's right edge, so the unit label to the right
+    // and the rows above/below are never covered.
+    drawDsCells(display, fuelRun, fuelCells, fuelCellsCount, fuelNumAreaX,
+                fuelY, fuelStr, TFT_CYAN, FUEL_INT_DIGITS, SHOW_GHOST_DIGITS,
+                ghost_color, forceDraw);
+    // Static unit label: repaints only on a full redraw or when it moves.
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    display.setCursor(unitX, fuelY - 1);
-    display.setTextColor(TFT_CYAN, TFT_BLACK);
-    display.print(fuelUnitLabel(UNITS_IMPERIAL));
+    drawStaticText(display, fuelUnitTxt, unitX, fuelY - 1,
+                   fuelUnitLabel(UNITS_IMPERIAL), TFT_CYAN, forceDraw);
 
     if (SHOW_ELEMENT_BOUNDS)
       drawDebugBox(display, fuelNumAreaX - 2, fuelY + (int)ds15_refY1 - 2, totalW + 4,
@@ -2235,6 +2198,8 @@ if (!vlw120Ready) {
     }
     static int odoCells[MAX_CELLS] = {0};
     static int odoCellW = 0, odoCellsCount = 0;
+    static CellRunCache odoRun = {};
+    static StaticTextCache odoUnitTxt = {};
     if (layoutReset) odoCellsCount = 0;
     if (odoCellsCount == 0) {
       odoCellsCount = clampCells(ODO_INT_DIGITS + 1 + ODO_DEC_DIGITS);
@@ -2246,54 +2211,23 @@ if (!vlw120Ready) {
 
     char odoNumStr[20];
     snprintf(odoNumStr, sizeof(odoNumStr), "%.*f", ODO_DEC_DIGITS, displayOdo);
-    int len = strlen(odoNumStr);
 
     int16_t odoY = (BIG_CENTER_Y + OFFSET_BIG_ODO_Y) - h_odo_max - ds15_refY1;
     int odoClearY = odoY + ds15_refY1 - 2;
     int odoClearW = odoCellW + odoUnitGap + w_odo_unit_max + 4;
 
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    if (SHOW_GHOST_DIGITS) {
-      display.setTextColor(ghost_color, TFT_BLACK);
-      for (int ci = 0; ci < odoCellsCount; ci++) {
-        int cellRight = odoCellX + odoCells[ci];
-        char gc = (ci == ODO_INT_DIGITS) ? '.' : '8';
-        int cx;
-        if (gc == '.') {
-          cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-        } else {
-          cx = cellRight - 2 - ds15_digitXOff[8] - ds15_digitWidth[8];
-        }
-        display.setCursor(cx, odoY);
-        display.print(gc);
-      }
-    } else {
-      display.fillRect(odoCellX - 2, odoClearY, odoClearW, h_odo_max + 4, TFT_BLACK);
-    }
-    if (SHOW_GHOST_DIGITS)
-      display.setTextColor(TFT_WHITE);
-    else
-      display.setTextColor(TFT_WHITE, TFT_BLACK);
-    for (int i = cellSkip(odoCellsCount, len); i < len; i++) {
-      char c = odoNumStr[i];
-      int cellIdx = (odoCellsCount - len) + i;
-      int cellRight = odoCellX + odoCells[cellIdx];
-      int cx;
-      if (c == '.') {
-        cx = cellRight - 2 - ds15_dotXOff - ds15_dotWidth;
-      } else {
-        int d = digitIndex(c);
-        if (d < 0) continue;  // non-digit: leave the cell as the ghost painted it
-        cx = cellRight - 2 - ds15_digitXOff[d] - ds15_digitWidth[d];
-      }
-      display.setCursor(cx, odoY);
-      display.print(c);
-    }
+    // Per-cell repaint. The weather widget is drawn before this and may have
+    // covered part of the readout, so a frame in which it painted repaints
+    // every cell (that is the only reason this block runs at all then).
+    drawDsCells(display, odoRun, odoCells, odoCellsCount, odoCellX, odoY,
+                odoNumStr, TFT_WHITE, ODO_INT_DIGITS, SHOW_GHOST_DIGITS,
+                ghost_color, forceDraw || weatherPaintedFrame);
 
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    display.setTextColor(TFT_WHITE, TFT_BLACK);
-    display.setCursor(odoUnitX, odoY);
-    display.print(odoUnitLabel(UNITS_IMPERIAL));
+    drawStaticText(display, odoUnitTxt, odoUnitX, odoY,
+                   odoUnitLabel(UNITS_IMPERIAL), TFT_WHITE,
+                   forceDraw || weatherPaintedFrame);
     drawDebugBox(display, odoCellX - 2, odoClearY, odoClearW, h_odo_max + 4);
   }
   tAfterOdo = millis();
