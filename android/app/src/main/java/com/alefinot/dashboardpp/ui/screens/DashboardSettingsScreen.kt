@@ -624,6 +624,9 @@ private fun groupIcon(icon: String?): Int? = when (icon) {
     "display" -> R.drawable.ic_grp_display
     "sensors" -> R.drawable.ic_grp_sensors
     "layout" -> R.drawable.ic_grp_layout
+    // The Widget Mode group's schema icon names the lucide shape; the drawable is
+    // named after the group (a hyphen is not a legal resource name).
+    "sliders-horizontal" -> R.drawable.ic_grp_widget_mode
     "more" -> R.drawable.ic_grp_more
     else -> null
 }

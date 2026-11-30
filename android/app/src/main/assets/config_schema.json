@@ -2,7 +2,7 @@
  "_generated": "scripts/gen_config_schema.py - do not edit. Sources: src/config.cpp (CFG_TABLE) and scripts/config_schema_presentation.json (labels, grouping).",
  "schemaVersion": 1,
  "firmware": "2.1.5",
- "rows": 176,
+ "rows": 177,
  "groups": [
   {
    "id": "system_general",
@@ -2108,6 +2108,29 @@
        }
       }
      ]
+    }
+   ]
+  },
+  {
+   "id": "widget_mode",
+   "title": "Widget Mode",
+   "icon": "sliders-horizontal",
+   "cards": [
+    {
+     "title": "Widget Mode",
+     "items": [
+      {
+       "key": "ENABLE_WIDGET_MODE",
+       "kind": "bool",
+       "default": 0,
+       "label": "Replace Dashboard With Widgets"
+      }
+     ]
+    },
+    {
+     "title": "Widget Layout",
+     "items": [],
+     "widget": "widgetLayout"
     }
    ]
   }

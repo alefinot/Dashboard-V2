@@ -752,6 +752,49 @@ static void methodWeatherSet(uint16_t seq, uint32_t id, JsonVariantConst p) {
 }
 
 // ---------------------------------------------------------------------------
+// Widget layout (src/layout.cpp owns the document; these are its transport)
+//
+// One screen-shaped JSON in, one screen-shaped JSON out - the sanitizer there
+// decides what is valid, the envelope here only moves it. layout.set answers
+// with the ACCEPTED document so the editor always ends on ground truth, not on
+// what the phone thought it sent. AGENTS.md rule 17: names, JSON shape and the
+// app's LayoutJson.kt change together, README table included.
+// ---------------------------------------------------------------------------
+
+static void methodLayoutGet(uint16_t seq, uint32_t id) {
+  const size_t prefix = rpcBegin(id);
+  const int n = layoutSerialize(s_out + prefix, sizeof(s_out) - 1 - prefix, true);
+  if (n <= 0) {
+    rpcErr(seq, id, "too_large");
+    return;
+  }
+  rpcFinish(seq, prefix, (size_t)n);
+}
+
+static void methodLayoutSet(uint16_t seq, uint32_t id, JsonVariantConst p) {
+  const char *why = nullptr;
+  if (layoutApplyJson(p, &why) < 0) {
+    logPrintf("RPC: layout.set refused (%s)\n", why ? why : "?");
+    rpcErr(seq, id, why ? why : "bad_param");
+    return;
+  }
+  forceFullRedraw = true;  // The screen the phone is watching changes with it.
+  const size_t prefix = rpcBegin(id);
+  const int n = layoutSerialize(s_out + prefix, sizeof(s_out) - 1 - prefix, false);
+  if (n <= 0) {
+    rpcErr(seq, id, "too_large");
+    return;
+  }
+  rpcFinish(seq, prefix, (size_t)n);
+}
+
+static void methodLayoutReset(uint16_t seq, uint32_t id) {
+  layoutErase();
+  forceFullRedraw = true;
+  rpcSend(seq, id, "{\"cleared\":true}");
+}
+
+// ---------------------------------------------------------------------------
 // The live log
 // ---------------------------------------------------------------------------
 // /api/serial kept a window of everything logged since the last read and
@@ -908,6 +951,16 @@ void btRpcHandle(const char *msg, size_t len, uint16_t seq) {
     return methodConfigSet(seq, id, p.as<JsonObjectConst>());
   }
   if (!strcmp(m, "config.reset")) return methodConfigReset(seq, id, p);
+  if (!strcmp(m, "layout.get")) return methodLayoutGet(seq, id);
+  if (!strcmp(m, "layout.set")) {
+    // Same contract as config.set: the payload must be an object.
+    if (!p.is<JsonObjectConst>()) {
+      rpcErr(seq, id, "bad_param");
+      return;
+    }
+    return methodLayoutSet(seq, id, p);
+  }
+  if (!strcmp(m, "layout.reset")) return methodLayoutReset(seq, id);
   if (!strcmp(m, "odo.set")) return methodOdoSet(seq, id, p);
   if (!strcmp(m, "cal.ambient")) return methodCalAmbient(seq, id, p);
   if (!strcmp(m, "time.set")) return methodTimeSet(seq, id, p);

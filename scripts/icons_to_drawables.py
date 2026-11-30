@@ -48,6 +48,11 @@ GROUP_ICONS = {
     "display": "display",
     "sensors": "sensors",
     "layout": "layout",
+    # Widget Mode (2026-11-30): the schema names the shape (`sliders-horizontal`,
+    # the same lucide drawing App Settings' General badge uses); the drawable is
+    # named after the group so the file stays a legal Android resource name and
+    # the app's resolver branch matches the schema's icon string directly.
+    "widget_mode": "sliders-horizontal",
 }
 
 MORE_HORIZONTAL = (

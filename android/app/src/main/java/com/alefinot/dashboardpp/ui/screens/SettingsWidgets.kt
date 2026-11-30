@@ -66,6 +66,18 @@ internal fun WidgetControl(
         "noiseBench" -> NoiseBenchControl(store, enabled, noiseLine, onNoise, scope)
         "tempCalibrate" -> NoLiveReadingControl("engine temperature", enabled)
         "batteryCalibrate" -> NoLiveReadingControl("battery voltage", enabled)
+        // Phase 1 of widget mode (WIDGET-MODE-PLAN): the unit stores and serves
+        // the layout document (layout.get/set/reset) and the schema carries the
+        // card; the canvas editor that draws it lands in the same app release as
+        // the on-screen renderer. Until then the card says exactly that instead
+        // of the amber "no control" the fallback would print.
+        "widgetLayout" -> Text(
+            "Widget mode replaces the dashboard with the widgets on this screen. " +
+                "The layout editor is on its way; the unit already stores the layout.",
+            style = HudeCfgNote(),
+            color = HudColors.TextMuted,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        )
         else -> Text(
             "no control for \"$widget\"",
             style = HudeCfgNote(),
