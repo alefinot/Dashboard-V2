@@ -1,9 +1,9 @@
 package com.alefinot.dashboardpp.widget
 
 import android.content.Context
+import android.util.Log
 import com.alefinot.dashboardpp.ble.BleApi
 import com.alefinot.dashboardpp.ble.BleRuntime
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,20 +48,57 @@ data class LayoutOutcome(val doc: LayoutDoc?, val error: String? = null, val per
     }
 }
 
-/** Production [LayoutUnit]: the three `layout.*` RPCs on the shared link. */
+/**
+ * Production [LayoutUnit]: the three `layout.*` RPCs on the shared link.
+ *
+ * This is also where the field trace lives: the store is a JVM-tested class and
+ * cannot touch `android.util.Log`, but every decision it makes goes through one
+ * of these three round trips, so the log tells the whole story — a layout that
+ * was never fetched, a unit too old to answer, a save the unit snapped.
+ */
 class BleLayoutUnit(private val api: BleApi) : LayoutUnit {
+
+    companion object {
+        /** Field trace tag (same family as `DPP-CONN`). */
+        const val LOG_TAG = "DPP-WIDGET"
+    }
+
     override suspend fun get(): LayoutOutcome {
         val reply = api.layoutGetReply()
-        return when {
+        val outcome = when {
             reply.ok -> LayoutJson.parse(reply.fields)?.let { LayoutOutcome.ok(it) }
                 ?: LayoutOutcome.error("bad_reply")
             reply.error == "unknown_method" -> LayoutOutcome.error("unknown_method", permanent = true)
             else -> LayoutOutcome.error(reply.error ?: "failed")
         }
+        val doc = outcome.doc
+        Log.i(
+            LOG_TAG,
+            "layout.get -> " + if (doc != null) {
+                "${doc.widgets.size} widget(s) " +
+                    doc.widgets.joinToString("; ") { "${it.kind}@${it.x},${it.y} ${it.w}x${it.h}" }
+            } else {
+                "error ${outcome.error}" + if (outcome.permanent) " (permanent)" else ""
+            },
+        )
+        return outcome
     }
 
-    override suspend fun set(doc: LayoutDoc): LayoutDoc? = api.layoutSet(doc)
-    override suspend fun reset(): Boolean = api.layoutReset().ok
+    override suspend fun set(doc: LayoutDoc): LayoutDoc? {
+        val echoed = api.layoutSet(doc)
+        Log.i(
+            LOG_TAG,
+            "layout.set sent ${doc.widgets.size} widget(s) -> " +
+                (echoed?.let { "accepted ${it.widgets.size} widget(s)" } ?: "REFUSED"),
+        )
+        return echoed
+    }
+
+    override suspend fun reset(): Boolean {
+        val ok = api.layoutReset().ok
+        Log.i(LOG_TAG, "layout.reset -> ${if (ok) "cleared" else "failed"}")
+        return ok
+    }
 }
 
 /** Where the store stands between the app and one unit's stored layout. */
