@@ -20,7 +20,7 @@ import org.junit.Test
 class RouteQualitySettingTest {
 
     @Test
-    fun theSliderSitsOnTripsAndStorage() {
+    fun theSliderSitsInTheLiveMapCard() {
         val page = moduleSource("SettingsScreen.kt")
         assertTrue(
             "the ROUTE QUALITY label left App Settings - the slider has nowhere to be moved",

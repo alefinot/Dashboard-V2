@@ -80,7 +80,7 @@ class TripsViewModel(app: Application) : AndroidViewModel(app) {
     val rows: StateFlow<List<TripRow>> = _rows
 
     /**
-     * App Settings → Trips & Storage → **AUTO QUALITY**, read as Compose state by the detail page:
+     * App Settings → Live Map → RENDERING → **AUTO QUALITY**, read as Compose state by the detail page:
      * whether a page that cannot hold 20 fps may draw its route at a coarser rung. Default on —
      * the step only ever happens on a page that is already too slow to read (see
      * `ui/map/AdaptiveQuality.kt`).

@@ -311,7 +311,7 @@ class LiveTrack(
 
 /**
  * The [LiveTrack] dials derived from the app's ROUTE QUALITY slider (App Settings →
- * Trips & Storage; maintainer, 2026-11-19: "add a quality slider for the route, make it go
+ * Live Map → RENDERING; maintainer, 2026-11-19: "add a quality slider for the route, make it go
  * full quality up to 10000km at max quality").
  *
  * The slider only ever decides *how much of the drive's line the live map keeps*. What is

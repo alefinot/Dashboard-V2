@@ -103,8 +103,8 @@ class FrameRateWatcher(
  * [AdaptiveQuality.LOW_FPS].
  *
  * [rungs] is the length of the drive's ladder — one rung means the line is already small enough
- * for any phone, and this watches nothing. [enabled] is App Settings → Trips & Storage →
- * AUTO QUALITY; the owner's switch does not reset a rung the page has already spent, it only
+ * for any phone, and this watches nothing. [enabled] is App Settings → Live Map →
+ * RENDERING → AUTO QUALITY; the owner's switch does not reset a rung the page has already spent, it only
  * stops any further stepping.
  *
  * The loop reads the frame clock rather than a timer because the frame clock is what a dropped

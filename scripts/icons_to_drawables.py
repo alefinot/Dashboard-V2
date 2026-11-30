@@ -70,19 +70,20 @@ MORE_HORIZONTAL = (
 # sibling cannot drift apart: `system` (the software gear) for Updates, `gnss` (the
 # globe, for drives) for Trips & storage, `weather` (the sun) for the Weather feed, and
 # `map` (the folded sheet) for the Live Map card added on 2026-11-21. The
-# `app_help` graduation cap is the Getting Started card that arrived with the
-# start tour on 2026-11-22 — "learn the app", in the same lucide dialect as
-# every badge around it. `app_background` is the Always On card of the background
-# link plan (2026-11-26): the Bluetooth rune, because everything on that card is about
-# a link the phone keeps up with nobody watching it.
+# `app_help` graduation cap (the Getting Started card of the start tour,
+# 2026-11-22) was retired on 2026-11-30 when that card folded into General:
+# `app_background` (2026-11-26) is the Always On card, the Bluetooth rune, because
+# everything on it is about a link the phone keeps up with nobody watching it, and
+# `app_general` (2026-11-30) is the slider bank, because the General card holds the
+# app's own dials - when it starts, whether the tour comes up, whether it moves.
 EXTRA_BADGES = {
     "perf": "activity",
     "app_updates": "system",
     "app_trips": "gnss",
     "app_weather": "weather",
     "app_map": "map",
-    "app_help": "help",
     "app_background": "bluetooth",
+    "app_general": "sliders-horizontal",
 }
 
 HEADER = (

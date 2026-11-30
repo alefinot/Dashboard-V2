@@ -151,11 +151,12 @@ class TutorialScriptTest {
     @Test
     fun appSettingsCarriesBothDoors() {
         val page = File("src/main/java/com/alefinot/dashboardpp/ui/screens/SettingsScreen.kt").codeOnly()
-        assertTrue("the GETTING STARTED card lost the button",
+        assertTrue("the GENERAL card lost the tour's button",
             page.contains("SHOW START TUTORIAL") && page.contains("TutorialHolder.request()"))
         assertTrue("the card lost the undo for a flagged-off tour",
             page.contains("SHOW AT STARTUP") && page.contains("settings.setTutorialHidden(!on)"))
-        assertTrue("the card badge is no longer the generated cap",
-            page.contains("R.drawable.ic_app_help"))
+        assertTrue("the card badge is no longer the generated slider bank (2026-11-30: the " +
+                "old Getting Started card folded into General, badge and all)",
+            page.contains("R.drawable.ic_app_general"))
     }
 }

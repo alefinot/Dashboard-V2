@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * App Settings → Trips & Storage → **AUTO QUALITY**, end to end (maintainer, 2026-11-24: *"below
+ * App Settings → Live Map → RENDERING → **AUTO QUALITY**, end to end (maintainer, 2026-11-24: *"below
  * 20 fps the route quality must degrade automatically; add a switch for this in App Settings"*).
  *
  * The switch crosses four files that never import each other: the page that draws it, the DataStore

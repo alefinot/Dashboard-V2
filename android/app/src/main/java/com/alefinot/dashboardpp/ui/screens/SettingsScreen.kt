@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +84,7 @@ import com.alefinot.dashboardpp.ui.map.MapStyles
 import com.alefinot.dashboardpp.ui.map.OsmdroidSetup
 import com.alefinot.dashboardpp.ui.screens.settings.SettingsLayout
 import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
 import com.alefinot.dashboardpp.ui.theme.HudeCfgLive
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -115,12 +120,22 @@ import com.alefinot.dashboardpp.weather.WeatherWriter
  * one needs the name on the screen to confirm it.
  *
  * Since 2026-11-15 the page is organised like the dashboard settings page next door:
- * the three blocks below the identity cards - Updates, Trips & Storage, Weather Feed -
- * are `details` accordions with badges and chevrons, and [SettingsLayout.tapOpen]'s
- * rule applies: one open at a time, tapping the open header closes it. That rule is
- * the whole reason the settings page reads well on a phone, and it earns the same
- * keep here - three full cards stacked made this page a long scroll to reach the one
- * switch the owner came for.
+ * every block below the identity cards is a `details` accordion with a badge and a
+ * chevron, and [SettingsLayout.tapOpen]'s rule applies - one open at a time, tapping
+ * the open header closes it. That rule is the whole reason the settings page reads
+ * well on a phone, and it earns the same keep here.
+ *
+ * The six groups, in the order an owner meets them (the 2026-11-30 layout, which also
+ * folded the old Getting Started card into General): **General** - when the app
+ * appears, whether the tour comes up, whether it moves; **Always On** - everything
+ * that keeps the app following the car with no window open, and the three system
+ * grants the phone has to hand over for it; **Trips & Storage** - whether a drive is
+ * recorded, where its files go, and what is already in there; **Live Map** - the
+ * ground, the rail's tour, and how hard the route line is drawn; **Weather Feed** -
+ * what the phone pushes to the unit; and **Updates** last, so nobody scrolls past a
+ * flash by accident. Inside a group, [GroupHead]s name the parts — the same small cyan
+ * labels the page already used over its storage and drive blocks, now given to every
+ * part, so an open card can be scanned by name instead of read top to bottom.
  */
 @Composable
 fun SettingsScreen(
@@ -266,28 +281,40 @@ fun SettingsScreen(
 
         // What the app is talking to, as three cards across the page's grid. They were one
         // card with three stacked label/value pairs, which put the value under the label it
-        // belongs to only after a scroll; across the column they read at a glance.
+        // belongs to only after a scroll; across the column they read at a glance. Since
+        // 2026-11-30 they are also tinted with the link: a cyan edge and value is "a unit
+        // answers", the amber NOT LINKED is the same fact the Live page shows — the two
+        // surfaces cannot disagree quietly about whether anything is connected.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IdCard("UNIT", unit ?: "NOT LINKED", Modifier.weight(1f))
-            IdCard("FIRMWARE", version ?: "—", Modifier.weight(1f))
+            IdCard(
+                "UNIT", unit ?: "NOT LINKED", Modifier.weight(1f),
+                accent = if (connected) HudColors.Cyan else HudColors.Amber,
+            )
+            IdCard(
+                "FIRMWARE", version ?: "—", Modifier.weight(1f),
+                accent = if (connected) HudColors.Cyan else null,
+            )
             IdCard("APP", appVersion, Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
 
-        // ── Getting started ──────────────────────────────────────────────
-        // The start tour's front door. It stays the top group because the two
-        // things in it are the answers a first week asks: *when does the tour
-        // come up*, and *how do I see it again*. The tour itself (the floating
-        // cards) lives over the whole shell, drawn by DashboardRoot, and this
-        // row is the one place the `tutorial_hidden` flag can be put back
-        // after the tour's own switch has flagged it — which is why the button
-        // works whatever the switch says: asking by hand is never a refusal.
+        // ── General ──────────────────────────────────────────────────────
+        // The app's own dials. It took over the Getting Started card on 2026-11-30: that
+        // card's two rows were start behaviour — *when does the tour come up*, *how do I
+        // see it again* — and MOTION, the look of every screen in the app, sat three
+        // cards away under trips. The tour itself (the floating cards) lives over the
+        // whole shell, drawn by DashboardRoot, and the row below is the one place the
+        // `tutorial_hidden` flag can be put back after the tour's own switch has flagged
+        // it — which is why the button works whatever the switch says: asking by hand is
+        // never a refusal.
         GroupCard(
-            title = "Getting Started",
-            badge = R.drawable.ic_app_help,
-            open = openGroup == "help",
-            onToggle = { openGroup = SettingsLayout.tapOpen(openGroup, "help") },
+            title = "General",
+            badge = R.drawable.ic_app_general,
+            open = openGroup == "general",
+            onToggle = { openGroup = SettingsLayout.tapOpen(openGroup, "general") },
         ) {
+            GroupHead("STARTUP")
+            Spacer(Modifier.height(6.dp))
             Text(
                 "The floating tour of the app\u2019s pages and main features. It opens " +
                     "at every start of the app until you switch it off here, or flag it " +
@@ -308,42 +335,24 @@ fun SettingsScreen(
                 style = HudButtonStyle.SECONDARY,
                 glyph = HudIcons.Play,
             ) { TutorialHolder.request() }
-        }
-
-        // ── Updates ──────────────────────────────────────────────────────
-        // One dropdown, two targets: the unit's firmware and this app's own APK. They
-        // merged on 2026-11-11 because they answer one question - *what is newer than
-        // what I am running, and how does it get in?* - and every half kept its own
-        // honesty sentence: the spare-slot promise above the firmware buttons, the
-        // in-place-and-keeps-data promise above the app ones. A failed press on either
-        // half changes nothing on either device.
-        GroupCard(
-            title = "Updates",
-            badge = R.drawable.ic_app_updates,
-            open = openGroup == "updates",
-            onToggle = { openGroup = SettingsLayout.tapOpen(openGroup, "updates") },
-        ) {
-            Text("FIRMWARE", color = HudColors.Cyan, style = HudeFormLabel())
-            Spacer(Modifier.height(6.dp))
-            FirmwareUpdateControl(
-                unitVersion = version,
-                linked = connected,
-                onNote = { firmwareLine = it },
-            )
-            if (firmwareLine.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(firmwareLine, color = HudColors.TextMuted, style = HudeCfgNote())
-            }
 
             Spacer(Modifier.height(16.dp))
-            // The phone updating the phone. Same GitHub lane as the half above,
-            // different receiver: the installer runs on this device, so this half works
-            // with nothing linked, and the newest release is all it offers — the
-            // installer refuses downgrades, so offering them would be a button built
-            // to fail.
-            Text("APP", color = HudColors.Cyan, style = HudeFormLabel())
+            GroupHead("APPEARANCE")
             Spacer(Modifier.height(6.dp))
-            AppUpdateControl(installed = appVersion)
+            // The switch moved here out of Trips & Storage (2026-11-30): page transitions
+            // and animated gauges are the app's look, a fact no drive ever had to do with.
+            ToggleRow(
+                label = "MOTION",
+                on = motionOn,
+                toggleLabel = "motion",
+            ) { on -> scope.launch { settings.setMotionEnabled(on) } }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Page transitions, animated gauges and counters, and the small moves as " +
+                    "settings open or close.",
+                color = HudColors.TextDim,
+                style = HudeCfgNote(),
+            )
         }
 
         // ── Always on ────────────────────────────────────────────────────
@@ -411,6 +420,11 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
             }
 
+            // The three asks, named as what they are: the switch above saves the wish, and
+            // only these grants make the phone let it happen. (Head added 2026-11-30, with
+            // the card's rows grouped like every other card's.)
+            GroupHead("REQUIRED FROM THE PHONE")
+            Spacer(Modifier.height(6.dp))
             GrantRow(
                 label = "BATTERY",
                 ok = exempt,
@@ -483,6 +497,8 @@ fun SettingsScreen(
             open = openGroup == "trips",
             onToggle = { openGroup = SettingsLayout.tapOpen(openGroup, "trips") },
         ) {
+            GroupHead("RECORDING")
+            Spacer(Modifier.height(6.dp))
             // Only START writes this switch (2.0.7/180): ending a drive is a decision about
             // the one that just finished, while this row decides what the next connection
             // does - so the STOP that turned it off was switching off the next ride.
@@ -518,13 +534,6 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            ToggleRow(
-                label = "MOTION",
-                on = motionOn,
-                toggleLabel = "motion",
-            ) { on -> scope.launch { settings.setMotionEnabled(on) } }
-
-            Spacer(Modifier.height(12.dp))
             // One switch for both directions (maintainer, 2026-11-25): START resets the
             // dashboard's trip, and the dashboard's own reset (GPIO25 or RESET TRIP) starts
             // a new app trip. Reopening the app is not a reset - the recorded drive
@@ -545,59 +554,10 @@ fun SettingsScreen(
             )
 
             Spacer(Modifier.height(16.dp))
-            // How much of the drive's line the LIVE map keeps thinning away on a long ride
-            // (maintainer, 2026-11-19: "make it go full quality up to 10000km at max
-            // quality"). It touches nothing that is written down: every trip file holds
-            // every fix, and a sealed drive's detail page draws from the file. The store
-            // is written on release, not per frame - the drag lives in `routeDrag` until
-            // the thumb lifts.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "ROUTE QUALITY",
-                    color = HudColors.Cyan,
-                    style = HudeFormLabel(),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "${routeDrag ?: routeQuality} %",
-                    color = HudColors.TextPrimary,
-                    style = HudePerfValue(),
-                )
-            }
-            HudSlider(
-                value = (routeDrag ?: routeQuality).toFloat(),
-                onValueChange = { routeDrag = it.toInt() },
-                valueRange = 0f..100f,
-                steps = 19,
-                onValueChangeFinished = {
-                    val dragged = routeDrag
-                    if (dragged != null && dragged != routeQuality) {
-                        scope.launch { settings.setRouteQuality(dragged) }
-                    }
-                    routeDrag = null
-                },
-            )
-
-            Spacer(Modifier.height(12.dp))
-            // The safety net under the slider above, and a separate switch because the two answer
-            // different questions: the slider sets how much the *live* line keeps, this decides
-            // whether a *recorded* drive steps down when the phone cannot draw it (maintainer,
-            // 2026-11-24). It never writes to a trip file: the route is thinned for the screen.
-            ToggleRow(
-                label = "AUTO QUALITY",
-                on = adaptiveQuality,
-                toggleLabel = "automatic route quality",
-            ) { on -> scope.launch { settings.setAdaptiveQuality(on) } }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Steps a recorded drive's route from 3 000 points down only when the page " +
-                    "cannot hold 20 fps. Nothing written to disk changes.",
-                color = HudColors.TextDim,
-                style = HudeCfgNote(),
-            )
-
-            Spacer(Modifier.height(16.dp))
-            Text("STORAGE", color = HudColors.Cyan, style = HudeFormLabel())
+            // ROUTE QUALITY and AUTO QUALITY moved to the Live Map card on 2026-11-30:
+            // they decide how hard the phone draws the line, not what the drive stores -
+            // and this card's three parts are the recorder, the folder and the files.
+            GroupHead("STORAGE")
             Spacer(Modifier.height(8.dp))
             val snap = storage
             if (snap == null) {
@@ -622,7 +582,7 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(16.dp))
-            Text("RECORDED DRIVES", color = HudColors.Cyan, style = HudeFormLabel())
+            GroupHead("RECORDED DRIVES")
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HudButton(
@@ -668,7 +628,7 @@ fun SettingsScreen(
             // 25 September 2026 it answers a keyless request with a watermark placeholder — and
             // a key cannot live in this repository (AGENTS rule 21). The same note is written
             // where the list itself is, in ui/map/MapStyles.kt.
-            Text("MAP GROUND", color = HudColors.Cyan, style = HudeFormLabel())
+            GroupHead("MAP GROUND")
             Spacer(Modifier.height(4.dp))
             HudSelectMenu(
                 triggerLabel = chosenMapStyle.label,
@@ -698,7 +658,7 @@ fun SettingsScreen(
             // and a tour that reordered with each tap would train nobody. Tapping a row is the
             // whole control: no separate "apply", the store write lands the way the picker's
             // does, and the Live page behind this accordion reads the same row.
-            Text("RAIL CYCLE", color = HudColors.Cyan, style = HudeFormLabel())
+            GroupHead("RAIL CYCLE")
             Spacer(Modifier.height(4.dp))
             Text(
                 "Which grounds the Live page's map mark steps through: one press lays the next " +
@@ -751,6 +711,60 @@ fun SettingsScreen(
                 Text(cycleLine, color = HudColors.TextMuted, style = HudeCfgLive())
             }
             Spacer(Modifier.height(14.dp))
+            // How hard the route line is drawn (maintainer, 2026-11-19: "make it go full
+            // quality up to 10000km at max quality"). It moved here from Trips & Storage
+            // on 2026-11-30 because it belongs with the thing it draws. It touches nothing
+            // that is written down: every trip file holds every fix, and a sealed drive's
+            // detail page draws from the file. The store is written on release, not per
+            // frame - the drag lives in `routeDrag` until the thumb lifts.
+            GroupHead("RENDERING")
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "ROUTE QUALITY",
+                    color = HudColors.Cyan,
+                    style = HudeFormLabel(),
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${routeDrag ?: routeQuality} %",
+                    color = HudColors.TextPrimary,
+                    style = HudePerfValue(),
+                )
+            }
+            HudSlider(
+                value = (routeDrag ?: routeQuality).toFloat(),
+                onValueChange = { routeDrag = it.toInt() },
+                valueRange = 0f..100f,
+                steps = 19,
+                onValueChangeFinished = {
+                    val dragged = routeDrag
+                    if (dragged != null && dragged != routeQuality) {
+                        scope.launch { settings.setRouteQuality(dragged) }
+                    }
+                    routeDrag = null
+                },
+            )
+
+            Spacer(Modifier.height(12.dp))
+            // The safety net under the slider above, and a separate switch because the two answer
+            // different questions: the slider sets how much the *live* line keeps, this decides
+            // whether a *recorded* drive steps down when the phone cannot draw it (maintainer,
+            // 2026-11-24). It never writes to a trip file: the route is thinned for the screen.
+            ToggleRow(
+                label = "AUTO QUALITY",
+                on = adaptiveQuality,
+                toggleLabel = "automatic route quality",
+            ) { on -> scope.launch { settings.setAdaptiveQuality(on) } }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Steps a recorded drive's route from 3 000 points down only when the page " +
+                    "cannot hold 20 fps. Nothing written to disk changes.",
+                color = HudColors.TextDim,
+                style = HudeCfgNote(),
+            )
+
+            Spacer(Modifier.height(14.dp))
             // The cache is one folder per ground (the tile file name starts with the source's
             // own name), so the imagery a owner tried once and abandoned is not waiting behind
             // the street map they went back to. Deleting what is on screen is safe — the view
@@ -800,7 +814,7 @@ fun SettingsScreen(
             // the label the unit's panel prints, because the reverse lookup is asked in the
             // same tongue. Only languages whose names the panel's font can draw are offered
             // (see PlaceLanguages), so this row cannot produce a name the dash cannot show.
-            Text("PLACE LANGUAGE", color = HudColors.Cyan, style = HudeFormLabel())
+            GroupHead("PLACE LANGUAGE")
             Spacer(Modifier.height(4.dp))
             HudSelectMenu(
                 triggerLabel = PlaceLanguages.endonymOf(placeLang),
@@ -817,7 +831,7 @@ fun SettingsScreen(
                 },
             )
             Spacer(Modifier.height(12.dp))
-            Text("FALLBACK CITY", color = HudColors.Cyan, style = HudeFormLabel())
+            GroupHead("FALLBACK CITY")
             Spacer(Modifier.height(4.dp))
             HudInput(
                 value = cityEdit ?: (weatherCity.typed ?: ""),
@@ -902,6 +916,44 @@ fun SettingsScreen(
             )
         }
 
+        // ── Updates ──────────────────────────────────────────────────────
+        // One dropdown, two targets: the unit's firmware and this app's own APK. They
+        // merged on 2026-11-11 because they answer one question - *what is newer than
+        // what I am running, and how does it get in?* - and every half kept its own
+        // honesty sentence: the spare-slot promise above the firmware buttons, the
+        // in-place-and-keeps-data promise above the app ones. A failed press on either
+        // half changes nothing on either device. It sits last since 2026-11-30, the
+        // mirror of why it sat first on 2026-11-25: a flash is the one action on this
+        // page nobody should reach by a careless scroll past the switches.
+        GroupCard(
+            title = "Updates",
+            badge = R.drawable.ic_app_updates,
+            open = openGroup == "updates",
+            onToggle = { openGroup = SettingsLayout.tapOpen(openGroup, "updates") },
+        ) {
+            GroupHead("FIRMWARE")
+            Spacer(Modifier.height(6.dp))
+            FirmwareUpdateControl(
+                unitVersion = version,
+                linked = connected,
+                onNote = { firmwareLine = it },
+            )
+            if (firmwareLine.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(firmwareLine, color = HudColors.TextMuted, style = HudeCfgNote())
+            }
+
+            Spacer(Modifier.height(16.dp))
+            // The phone updating the phone. Same GitHub lane as the half above,
+            // different receiver: the installer runs on this device, so this half works
+            // with nothing linked, and the newest release is all it offers — the
+            // installer refuses downgrades, so offering them would be a button built
+            // to fail.
+            GroupHead("APP")
+            Spacer(Modifier.height(6.dp))
+            AppUpdateControl(installed = appVersion)
+        }
+
         Spacer(Modifier.height(8.dp))
         Text(
             "Dashboard++ by @ale.finot",
@@ -960,7 +1012,36 @@ fun SettingsScreen(
  * The three of them used to be stacked inside one card, so "UNIT" sat above "MOTOSBU" above
  * "FIRMWARE" above the version, and reading the app's own number meant scrolling past two
  * other facts. Across the column they are one line each.
+ *
+ * [accent] is the link's colour, worn by the value and, softened, by the card's edge:
+ * cyan when a unit answers, amber when the card has to say NOT LINKED out loud, and the
+ * ordinary hairline for a fact that has nothing to do with the link — the APP version is
+ * true whatever the radio does.
  */
+@Composable
+private fun IdCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    accent: Color? = null,
+) {
+    Column(
+        modifier.hudCard(
+            borderColor = accent?.copy(alpha = 0.35f) ?: HudColors.CardHairline,
+        ).padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Text(label, color = HudColors.TextMuted, style = HudePerfLabel())
+        Spacer(Modifier.height(4.dp))
+        Text(
+            value,
+            color = accent ?: HudColors.TextPrimary,
+            style = HudePerfValue(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /**
  * What the Storage card reports, read off the volume in one pass.
  *
@@ -1113,6 +1194,17 @@ private fun openStorageGrantScreen(context: Context) {
 }
 
 /**
+ * The name of one part inside an open card — the same small cyan label the page already
+ * put over its storage and drive blocks, given to every part on 2026-11-30. A card holds
+ * two or three decisions now and each is titled, so an owner can scan an open group for
+ * the word they came for instead of reading every row in it.
+ */
+@Composable
+private fun GroupHead(label: String) {
+    Text(label, color = HudColors.Cyan, style = HudeFormLabel())
+}
+
+/**
  * One dropdown group of the App Settings page — the same `details` sheet the dashboard
  * settings page groups its rows with: [HudAccordion] with a [HudAccordionHeader] band
  * and a [HudAccordionBody]. The badge is drawn into `ic_app_*.xml` by the same script
@@ -1145,23 +1237,6 @@ private fun GroupCard(
     }
 }
 
-@Composable
-private fun IdCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.hudCard().padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Text(label, color = HudColors.TextMuted, style = HudePerfLabel())
-        Spacer(Modifier.height(4.dp))
-        Text(
-            value,
-            color = HudColors.TextPrimary,
-            style = HudePerfValue(),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 /**
  * A switch with its own label and the sentence that explains it.
  *
@@ -1176,7 +1251,20 @@ private fun ToggleRow(
     toggleLabel: String,
     onToggle: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // The pair sits on a recessed tile of the card (2026-11-30): on a page of stacked
+    // cards, a bare row's label and switch read as two ends of a full-width table even
+    // after the width shrank. `Track` is the palette's groove colour - the same one the
+    // switch's own track wears - so the tile reads as pressed into the card, and the
+    // hairline keeps its edge visible whatever the card behind it is tinted.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(HudRadius.RowShape)
+            .background(HudColors.Track)
+            .border(1.dp, HudColors.CardHairline, HudRadius.RowShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, color = HudColors.Cyan, style = HudeFormLabel())
         }
