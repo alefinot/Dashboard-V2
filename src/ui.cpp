@@ -48,7 +48,7 @@ static constexpr unsigned long FRAME_DEFER_MS = 10;
 // In-band budget check: true while the frame has not yet consumed the whole
 // video-frame budget. Used to gate the low-priority redraw groups so that
 // odo + sidebars + middle row no longer stack into one 35ms frame.
-#define IN_BAND_BUDGET ((millis() - tFrame0) < (unsigned long)FRAME_DEFER_MS)
+#define IN_BAND_BUDGET ((millis() - g_tFrame0) < (unsigned long)FRAME_DEFER_MS)
 
 // Pre-rendered 4-bit speed-digit sprite (~10KB framebuffer) plus its loaded
 // 120px glyph tables (~30KB), the cached 120px VLW file buffer (~45KB).
@@ -742,180 +742,86 @@ static WeatherStatPlan planWeatherStats(int wx, int w, int rows, int cityW,
 }
 
 // ----------------------------------------------------------------------------
-// Main dashboard renderer
+// Widget-mode element plumbing (phase 2)
+//
+// Per-element renderers extracted from updateBigDisplay() so the classic frame
+// and the (upcoming) widget pass draw the same readouts from the same cached
+// state. ElemCtx carries what used to be frame locals: anchors, visibility,
+// the forceDraw/layoutReset frame flags and the erase colour (widget cells
+// pass their own background instead of screen black). Debug boxes and ghost
+// digits are suppressed when inWidget is set.
 // ----------------------------------------------------------------------------
-void updateBigDisplay(const SensorSnapshot &snap) {
-  static int lastHour = -1, lastMin = -1, lastDay = -1, lastSpeed = -1,
-             lastSat = -1, lastTimeStartX = -1, lastTimeWidth = -1,
-             lastTimeY = -1, lastDateStartX = -1, lastDateWidth = -1,
-             lastDateY = -1, lastSpeedSourceState = -1;
-  static double lastDispOdo = -1.0;
-  static TimerState lastState = READY;
-  static bool firstRun = true;
-  static int ds15_fontH = 0;
 
-  // Startup ramp: smoothly scale display values from 0 to actual over ~3s
-  SensorSnapshot displaySnap = snap;
-  unsigned long rampElapsed = millis() - g_startupTime;
-  if (rampElapsed < STARTUP_RAMP_DURATION_MS) {
-    float t = (float)rampElapsed / (float)STARTUP_RAMP_DURATION_MS;
-    float rampFactor = t * (2.0f - t);
-    displaySnap.currentSpeed *= rampFactor;
-    displaySnap.fuelLiters *= rampFactor;
-    displaySnap.fuelPercentage = (int)(displaySnap.fuelPercentage * rampFactor);
-    displaySnap.batteryVoltage *= rampFactor;
-    displaySnap.engineTemperature *= rampFactor;
-    displaySnap.satellites = (int)(displaySnap.satellites * rampFactor);
-    displaySnap.instantKml *= rampFactor;
-    displaySnap.averageKml *= rampFactor;
-    displaySnap.averageSpeed *= rampFactor;
-  }
-  display.startWrite();
+struct ElemCtx {
+  unsigned long now;      // millis() stamp for this frame
+  bool forceDraw;         // full repaint requested (boot / layout change)
+  bool layoutReset;       // measured digit-cell caches invalid this frame
+  bool inWidget;          // drawing inside a widget cell: no debug boxes/ghosts
+  uint16_t bg;            // fill colour for every erase (TFT_BLACK in classic)
+  int cx, cy;             // element anchor (classic OFFSET_*, widget cell centre)
+  int cx2, cy2;           // second anchor: the clock row renders date from these
+  int align;              // applyAlign mode (the widget pass centers)
+  bool show, show2;       // visibility (classic SHOW_ELEMENT_* cfg; widgets true)
+};
 
-  // Diagnostics: per-phase frame timing, logged only when the frame exceeds
-  // the 60 FPS budget (33ms). Breakdown points at the guilty component.
-  unsigned long tFrame0 = millis();
-  unsigned long tAfterSpeed = tFrame0, tAfterOdo = tFrame0, tAfterWeather = tFrame0;
-  unsigned long tClockMs = 0, tSprMs = 0;
-  unsigned long tAfterSb = tFrame0, tAfterMid = tFrame0;
+// Frame state shared between the classic pass and the renderers.
+static unsigned long g_tFrame0 = 0;  // IN_BAND_BUDGET reference point
+static unsigned long tSprMs = 0;     // speed sprite cost, classic slow-frame log
+static bool componentUpdated = false;
+static bool weatherPaintedFrame = false;
+static int lastHour = -1, lastMin = -1, lastDay = -1, lastSpeed = -1,
+           lastSat = -1, lastTimeStartX = -1, lastTimeWidth = -1,
+           lastTimeY = -1, lastDateStartX = -1, lastDateWidth = -1,
+           lastDateY = -1, lastSpeedSourceState = -1;
+static double lastDispOdo = -1.0;
+static TimerState lastState = READY;
+static bool firstRun = true;
+static int ds15_fontH = 0;
 
-  // Detect a units-system toggle (metric <-> imperial). On change, force a
-  // full redraw so every unit label (KM/H, KM/L, MI, GAL, deg F) and the
-  // converted values repaint in one frame. The POST handler already sets
-  // forceFullRedraw on save; this is defense-in-depth for any other path.
-  static int lastUnitsMode = 0;
-  static bool unitsInit = false;
-  int unitsMode = UNITS_IMPERIAL ? 1 : 0;
-  if (unitsInit && unitsMode != lastUnitsMode) {
-    forceFullRedraw = true;
-  }
-  lastUnitsMode = unitsMode;
-  unitsInit = true;
+// Sidebar bar ease/hysteresis state (updateSidebarEase writes, renderers read).
+static constexpr unsigned long SIDEBAR_EASE_MS = 400;
+static constexpr int SIDEBAR_TEMP_DEADBAND_C = 2;
+static int lastFuelPct = -1;
+static int lastEngineTemp = -999;
+static int lastTempValW = 0;
+static TextRunCache tempRun = {}, fuelRun = {};
+static float animTempFill = 0.0f;
+static float animFuelFill = 0.0f;
+static int lastTempFillH = 0;
+static int lastFuelFillH = 0;
+static float easeTempFrom = 0.0f, easeTempTo = 0.0f;
+static float easeFuelFrom = 0.0f, easeFuelTo = 0.0f;
+static unsigned long easeTempStart = 0, easeFuelStart = 0;
 
-  // Trip-reset confirmation (issue #17): when the button, the Web UI or a
-  // factory reset zeroes the trip, repaint the whole panel in one frame so the
-  // trip widgets snap to 0 instead of easing down over several refreshes.
-  static unsigned long lastTripResetNotice = 0;
-  if (tripResetNoticeMs != lastTripResetNotice) {
-    lastTripResetNotice = tripResetNoticeMs;
-    forceFullRedraw = true;
-  }
+// Bottom-row shared state: sat/timer/battery display samples plus the shared
+// width/height measurements and erase-on-move boxes the sidebar renderers
+// use through their place*Col() helpers.
+static int displaySat = 0;
+static float displayBat = 0.0f;
+static float tmrShown = 0.0f;
+static unsigned long lastTmrShownAt = 0;
+static float displayTmr = 0.0f;
+static TimerState displayAccelState = READY;
+static int w_sat_max = 0, w_bat_max = 0, w_badge_max = 0, w_tmr_max = 0;
+static uint16_t h_sat_max = 0, h_bat_max = 0, h_tmr_max = 0,
+                h_badge_max = 0, w_bat_num_max = 0;
+static bool bottomRowLayoutInit = false;
+static int lastSatX = -1, lastSatY = -1;
+static int lastTmrX = -1, lastTmrY = -1;
+static int lastBatX = -1, lastBatY = -1;
+static int sb_satX = 0, sb_satY = 0;
+static int sb_badgeX = 0, sb_tmrX = 0, sb_tmrY = 0, sb_tmrTotalW = 0;
+static int sb_batX = 0, sb_batY = 0;
 
-  bool forceDraw =
-      firstRun || forceFullRedraw;
-  bool layoutReset = forceFullRedraw;
-  if (forceFullRedraw) {
-    display.fillScreen(TFT_BLACK);
-    forceFullRedraw = false;
-  }
-  bool componentUpdated = false;
-  bool weatherPaintedFrame = false;
-  int16_t x1, y1, tx1, ty1;
-  uint16_t w, h;
+// Sidebar easing curve (file scope: used by the ease state machine).
+static float easeOutCubic(float t) {
+  float inv = 1.0f - t;
+  return 1.0f - inv * inv * inv;
+}
 
-  if (firstRun || forceDraw) {
-    firstRun = false;
-    if (SHOW_ELEMENT_SPEED_UNIT) {
-      display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
-      display.setTextColor(TFT_WHITE);
-      display.getTextBounds(speedUnitLabel(UNITS_IMPERIAL), 0, 0, &x1, &y1, &w, &h);
-      int unitX = BIG_CENTER_X + OFFSET_BIG_SPEED_UNIT_X,
-          unitY = BIG_CENTER_Y + OFFSET_BIG_SPEED_UNIT_Y;
-      display.setCursor(unitX - (w / 2) - x1, unitY - y1);
-      display.print(speedUnitLabel(UNITS_IMPERIAL));
-      drawDebugBox(display, unitX - (w / 2) - 2, unitY - 2, w + 4, h + 4);
-    }
-  }
-  if (forceDraw) {
-    if (SHOW_ELEMENT_SIGNATURE) {
-      display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-      display.setTextColor(display.color565(150, 150, 150), TFT_BLACK);
-      display.getTextBounds(DASHBOARD_SIGNATURE, 0, 0, &x1, &y1, &w, &h);
-      int sigX = BIG_CENTER_X + OFFSET_BIG_SIGNATURE_X,
-          sigY = BIG_CENTER_Y + OFFSET_BIG_SIGNATURE_Y;
-      display.setCursor(sigX - (w / 2) - x1, sigY - y1);
-      display.print(DASHBOARD_SIGNATURE);
-      drawDebugBox(display, sigX - (w / 2) - 2, sigY - 2, w + 4, h + 4);
-    }
-  }
-
-  int currentSourceState = displaySnap.speedSourceMode;
-  if (SHOW_ELEMENT_SPEED_SOURCE &&
-      (currentSourceState != lastSpeedSourceState || forceDraw)) {
-    lastSpeedSourceState = currentSourceState;
-    componentUpdated = true;
-    const char *label = "HAL";
-    uint16_t color = TFT_CYAN;
-    if (currentSourceState == 1) {
-      label = "GPS";
-      color = TFT_YELLOW;
-    } else if (currentSourceState == 2) {
-      label = "G+H";
-      color = TFT_GREEN;
-    }
-    display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
-    // Measure the widest of the three source labels once so the badge keeps a
-    // constant size no matter which source is active (HAL / GPS / G+H).
-    static int srcBadgeW = 0;
-    if (srcBadgeW == 0) {
-      const char *labels[3] = {"HAL", "GPS", "G+H"};
-      int16_t bx, by;
-      uint16_t bw, bh;
-      srcBadgeW = 0;
-      for (int i = 0; i < 3; i++) {
-        display.getTextBounds(labels[i], 0, 0, &bx, &by, &bw, &bh);
-        if ((int)bw > srcBadgeW) srcBadgeW = bw;
-      }
-      srcBadgeW += 16;
-    }
-    drawBadge(label, OFFSET_HALL_ICON_X, OFFSET_HALL_ICON_Y, color, srcBadgeW);
-  }
-
-  // Phone link indicator: 0 = radio idle, 1 = advertising (pairing), 2 = phone
-  // connected. The link state is polled at 1 Hz because the BLE callbacks run on
-  // the stack's own task and the display must not touch the GATT state directly.
-  // The icon is off when idle, blinks while pairing, and holds steady when a
-  // phone is linked - always white. The blink phase is derived from millis(), so
-  // it animates at the frame cadence (<= DISPLAY_REFRESH_MS) without touching BLE.
-  static constexpr unsigned long BLE_BLINK_HALF_MS = 500;
-  static int lastBleState = -1;
-  static int cachedBleState = -1;
-  static unsigned long lastBlePoll = 0;
-  static bool lastBleVisible = false;
-  unsigned long bleNow = millis();
-  if (cachedBleState < 0 || bleNow - lastBlePoll >= 1000) {
-    lastBlePoll = bleNow;
-    cachedBleState = btLinkState();
-  }
-  int currentBleState = (cachedBleState < 0) ? 0 : cachedBleState;
-
-  // Off when idle, blinking while pairing, solid once a phone is linked.
-  bool bleVisible = false;
-  if (currentBleState == 1) {
-    bleVisible = ((bleNow / BLE_BLINK_HALF_MS) % 2) == 0;
-  } else if (currentBleState == 2) {
-    bleVisible = true;
-  }
-
-  if (SHOW_ELEMENT_BLE &&
-      (currentBleState != lastBleState || bleVisible != lastBleVisible || forceDraw)) {
-    lastBleState = currentBleState;
-    lastBleVisible = bleVisible;
-    int bleX = BIG_CENTER_X + OFFSET_BLE_ICON_X;
-    int bleY = BIG_CENTER_Y + OFFSET_BLE_ICON_Y;
-    display.fillRect(bleX, bleY - 3, 21, 18, TFT_BLACK);  // erase for every phase
-    if (bleVisible) {
-      // Linked shows the thickened rune; pairing the plain one.
-      drawBleIcon(bleX, bleY, TFT_WHITE, currentBleState == 2);
-    }
-    drawDebugBox(display, bleX, bleY - 3, 21, 18);
-  }
-
-  unsigned long now = millis();
-  unsigned long tClock0 = now;
-  // Measure DS-DIGIT_28px digit metrics once, before the time/date row uses
-  // them for fixed-slot positioning (this also loads the VLW font the row
-  // needs).
+// Measure the DS-DIGIT_28px glyph tables once (this loads the font the
+// 28px readouts need). Shared by the classic pass and the widget pass.
+static void ensureDs15Metrics() {
   if (!ds15Measured) {
     ds15Measured = true;
     int16_t bx1, by1;
@@ -935,503 +841,11 @@ void updateBigDisplay(const SensorSnapshot &snap) {
     // per-cell erase boxes (getTextBounds only gives the advance/line box).
     measureDs15Ink(ds15InkTop, ds15InkBot);
   }
-  bool timeRowChanged = displaySnap.localHour != lastHour ||
-                        displaySnap.minute != lastMin ||
-                        displaySnap.day != lastDay;
-  if ((SHOW_ELEMENT_TIME || SHOW_ELEMENT_DATE) &&
-      (timeRowChanged || forceDraw)) {
-    lastHour = displaySnap.localHour;
-    lastMin = displaySnap.minute;
-    lastDay = displaySnap.day;
-    componentUpdated = true;
-    char hourStr[4] = "--", minStr[4] = "--", dayStr[4] = "--",
-         monthStr[4] = "--", yearStr[4] = "--";
-    if (displaySnap.timeValid) {
-      snprintf(hourStr, 4, "%02d", displaySnap.localHour);
-      snprintf(minStr, 4, "%02d", displaySnap.minute);
-    }
-    if (displaySnap.dateValid) {
-      snprintf(dayStr, 4, "%02d", displaySnap.day);
-      snprintf(monthStr, 4, "%02d", displaySnap.month);
-      snprintf(yearStr, 4, "%02d", displaySnap.year);
-    }
-    static uint16_t w_sep_t = 0, h_sep_t = 0, w_sep_d = 0, h_sep_d = 0;
-    static int16_t tx1_sep_t = 0, tx1_sep_d = 0;
-    static int16_t ty1_sep_t = 0, ty1_sep_d = 0;
-    if (w_sep_t == 0) {
-      display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
-      display.getTextBounds(":", 0, 0, &tx1_sep_t, &ty1_sep_t, &w_sep_t, &h_sep_t);
-      display.getTextBounds("/", 0, 0, &tx1_sep_d, &ty1_sep_d, &w_sep_d, &h_sep_d);
-    }
-    display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    uint16_t w_h, h_h;
-    display.getTextBounds("88", 0, 0, &tx1, &ty1, &w_h, &h_h);
-    int16_t digitTY1 = ty1;
-    // Every digit gets a fixed 15px slot (DS-DIGIT xAdvance) and is
-    // right-anchored inside it, so digits, ghosts and separators never shift
-    // when values change ('1' is much narrower than '8' but fills the same
-    // slot).
-    const int dSlot = 15;
-    // Every separator sits in a fixed 4px gap between the glyph edges of the
-    // digit groups, so the spacing around ":" and "/" is even on both sides
-    // and never shifts when the digits change.
-    const int sepGap = 4;
-    int timeW = 16 + 6 + (2 * dSlot - 2 + sepGap + w_sep_t + sepGap + 1) + (2 * dSlot - 2);
-    int timeX = (BIG_CENTER_X + OFFSET_BIG_TIME_X) - (timeW / 2);
-    int timeY = BIG_CENTER_Y + OFFSET_BIG_TIME_Y;
-    int tDigitsX = timeX + 22;
-    int tColonX = tDigitsX + (2 * dSlot - 2) + sepGap - tx1_sep_t;
-    int tMinX = tColonX + w_sep_t + sepGap + 1;
+}
 
-    int dateW = 16 + 6 + (2 * dSlot - 2 + sepGap + w_sep_d + sepGap + 1) * 2 + (2 * dSlot - 2);
-    int dateX = (BIG_CENTER_X + OFFSET_BIG_DATE_X) - (dateW / 2);
-    int dateY = BIG_CENTER_Y + OFFSET_BIG_DATE_Y;
-    int dDayX = dateX + 22;
-    int dSep1X = dDayX + (2 * dSlot - 2) + sepGap - tx1_sep_d;
-    int dMonthX = dSep1X + w_sep_d + sepGap + 1;
-    int dSep2X = dMonthX + (2 * dSlot - 2) + sepGap - tx1_sep_d;
-    int dYearX = dSep2X + w_sep_d + sepGap + 1;
-
-    int timeClearOfsY = std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_t) - 4;
-    int timeClearH = std::max(std::max((int)-2, (int)digitTY1 + (int)h_h), (int)ty1_sep_t + (int)h_sep_t) - std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_t) + 8;
-
-    int dateClearOfsY = std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_d) - 4;
-    int dateClearH = std::max(std::max((int)-2, (int)digitTY1 + (int)h_h), (int)ty1_sep_d + (int)h_sep_d) - std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_d) + 8;
-
-    if (lastTimeStartX >= 0 && lastTimeY >= 0 && lastTimeY != timeY) {
-      display.fillRect(lastTimeStartX - 8, lastTimeY + timeClearOfsY, lastTimeWidth + 16,
-                        timeClearH, TFT_BLACK);
-    }
-    lastTimeStartX = timeX;
-    lastTimeWidth = timeW;
-    lastTimeY = timeY;
-
-    if (lastDateStartX >= 0 && lastDateY >= 0 && lastDateY != dateY) {
-      display.fillRect(lastDateStartX - 8, lastDateY + dateClearOfsY, lastDateWidth + 16,
-                        dateClearH, TFT_BLACK);
-    }
-    lastDateStartX = dateX;
-    lastDateWidth = dateW;
-    lastDateY = dateY;
-
-    // One cache per two-digit group: a cell is repainted only when the digit in
-    // it changes, so a minute tick touches the ones column alone.
-    static CellRunCache hourRun = {}, minRun = {}, dayRun = {}, monthRun = {},
-                        yearRun = {};
-    static StaticTextCache colonRun = {}, sep1Run = {}, sep2Run = {};
-    if (SHOW_ELEMENT_TIME) {
-      drawClockIcon(timeX, timeY - 18, TFT_WHITE);
-      display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-      drawDsPair(display, hourRun, hourStr, tDigitsX, timeY, forceDraw);
-      drawDsPair(display, minRun, minStr, tMinX, timeY, forceDraw);
-      drawDebugBox(display, timeX - 2, timeY + timeClearOfsY + 2, timeW + 12, timeClearH - 4);
-    }
-
-    if (SHOW_ELEMENT_DATE) {
-      drawCalendarIcon(dateX, dateY - 18, TFT_WHITE);
-      display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-      drawDsPair(display, dayRun, dayStr, dDayX, dateY, forceDraw);
-      drawDsPair(display, monthRun, monthStr, dMonthX, dateY, forceDraw);
-      drawDsPair(display, yearRun, yearStr, dYearX, dateY, forceDraw);
-    }
-
-    // Draw separators in Conthrax font (single switch). Static glyphs: painted
-    // only when their position or colour changes.
-    display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
-    if (SHOW_ELEMENT_TIME)
-      drawStaticText(display, colonRun, tColonX, timeY, ":", TFT_WHITE, forceDraw);
-    if (SHOW_ELEMENT_DATE) {
-      drawStaticText(display, sep1Run, dSep1X, dateY, "/", TFT_WHITE, forceDraw);
-      drawStaticText(display, sep2Run, dSep2X, dateY, "/", TFT_WHITE, forceDraw);
-      drawDebugBox(display, dateX - 2, dateY + dateClearOfsY + 2, dateW + 4, dateClearH - 4);
-    }
-  }
-  tClockMs = millis() - tClock0;
-
-  int currentSpeed = (UNITS_IMPERIAL ? (int)(kmhToMph(displaySnap.currentSpeed) + 0.5f)
-                                     : (int)displaySnap.currentSpeed);
-  // Cap to the configured digit count: 100 km/h with SPEED_DIGITS=2 formats 3
-  // chars for 2 cells, and the right-align index goes negative (issue #7).
-  // A negative speed would put '-' through the digit tables, so floor at 0.
-  if (currentSpeed < 0) currentSpeed = 0;
-  else {
-    int spdHi = (int)powf(10.0f, (float)clampCells(SPEED_DIGITS)) - 1;
-    if (currentSpeed > spdHi) currentSpeed = spdHi;
-  }
-  static unsigned long lastSpeedUpdate = 0;
-  if (SHOW_ELEMENT_SPEED && ((currentSpeed != lastSpeed &&
-      (REFRESH_SPEED_MS == 0 || now - lastSpeedUpdate >= (unsigned long)REFRESH_SPEED_MS)) || forceDraw)) {
-    int speedNumX = BIG_CENTER_X + OFFSET_BIG_SPEED_NUM_X,
-        speedNumY = BIG_CENTER_Y + OFFSET_BIG_SPEED_NUM_Y;
-
-    // Digit metrics are measured once per boot and cached; the sprite itself
-    // is (re)built by ensureSpeedSprite() at a safe point in loop(), never
-    // mid-frame, so a post-OTA rebuild can't stall this frame.
-    ensureSpeedMetrics();
-    int spdCount = spdCountCached;
-
-    char speedStr[12];
-    snprintf(speedStr, sizeof(speedStr), "%d", currentSpeed);
-    int len = strlen(speedStr);
-    int boxLeft = applyAlign(speedNumX, w_speed3_max, ALIGN_BIG_SPEED_NUM);
-
-    // The direct-panel fallback below can skip frames (throttle); only commit
-    // the new speed once a draw actually happened so a skipped change still
-    // gets painted on the next redraw opportunity.
-    bool drew = false;
-    if (spValid) {
-      unsigned long tSpr0 = millis();
-      sp.fillSprite(TFT_BLACK);
-      if (SHOW_GHOST_DIGITS) {
-        sp.setTextColor(ghost_color);
-        for (int ci = 0; ci < spdCount; ci++) {
-          int cx = spdCellR[ci] + 4 - digitXOff[8] - digitWidth[8];
-          sp.setCursor(cx, 2 - refY1);
-          sp.print('8');
-        }
-      }
-      sp.setTextColor(TFT_WHITE);
-      for (int i = cellSkip(spdCount, len); i < len; i++) {
-        int d = digitIndex(speedStr[i]);
-        if (d < 0) continue;  // never index the metric tables out of range
-        int cellIdx = (spdCount - len) + i;
-        int cx = spdCellR[cellIdx] + 4 - digitXOff[d] - digitWidth[d] + digitRightOff[d];
-        sp.setCursor(cx, 2 - refY1);
-        sp.print(speedStr[i]);
-      }
-      sp.pushSprite(&display, boxLeft - 6, speedNumY - 2);
-      drew = true;
-      tSprMs = millis() - tSpr0;
-    } else {
-      // Direct-panel fallback (no sprite: OTA check, mem-saver or allocation
-      // failed). Reload the 120px VLW on the display if a mem release
-      // invalidated it, and cap the redraw rate so the big per-glyph SPI cost
-      // can't eat the whole frame budget at 60 FPS. During an OTA check the
-      // VLW file must NOT be re-read from flash mid-frame, and the last drawn
-      // digits stay on screen until the sprite is rebuilt.
-      static unsigned long lastFallbackDraw = 0;
-      bool canFallback =
-          !otaMemReleaseRequested && (forceDraw || now - lastFallbackDraw >= 33);
-      if (canFallback) {
-        lastFallbackDraw = now;
-if (!vlw120Ready) {
-          // In mem-saver mode the 45KB VLW120 buffer must stay freed (that is
-          // the whole point of the mode); reloading it here used to re-run the
-          // allocation on a fragmented heap and crash (bad_alloc -> abort).
-          // A VLW font load also allocates its glyph tables + the cached 120px
-          // buffer, so pre-check the largest free block: if it can't fit, stay
-          // in the (degraded, no-speed) fallback this frame instead of risking
-          // the uncaught new -> bad_alloc -> abort. Rechecked every frame until
-          // the heap recovers, so it self-heals.
-          if (!memSaverActive && (unsigned long)ESP.getMaxAllocHeap() >= 48000UL) {
-            display.loadVLWFont("/Fonts/DS-DIGIT_120px.vlw");
-            vlw120Ready = isVLW120FontReady();
-          }
-        }
-        if (vlw120Ready) {
-          if (SHOW_GHOST_DIGITS) {
-            display.setTextColor(ghost_color, TFT_BLACK);
-            for (int ci = 0; ci < spdCount; ci++) {
-              int cx = boxLeft + spdCellR[ci] - 2 - digitXOff[8] - digitWidth[8];
-              display.setCursor(cx, speedNumY - refY1);
-              display.print('8');
-            }
-          } else {
-            // No ghosts: erase every cell with an invisible black '8' so a
-            // narrow digit never leaves residue from a wider one.
-            display.setTextColor(TFT_BLACK);
-            for (int ci = 0; ci < spdCount; ci++) {
-              int cx = boxLeft + spdCellR[ci] - 2 - digitXOff[8] - digitWidth[8];
-              display.setCursor(cx, speedNumY - refY1);
-              display.print('8');
-            }
-          }
-          if (SHOW_GHOST_DIGITS)
-            display.setTextColor(TFT_WHITE);
-          else
-            display.setTextColor(TFT_WHITE, TFT_BLACK);
-          for (int i = cellSkip(spdCount, len); i < len; i++) {
-            int d = digitIndex(speedStr[i]);
-            if (d < 0) continue;  // never index the metric tables out of range
-            int cellIdx = (spdCount - len) + i;
-            int cellRight = boxLeft + spdCellR[cellIdx];
-            int cx = cellRight - 2 - digitXOff[d] - digitWidth[d] + digitRightOff[d];
-            display.setCursor(cx, speedNumY - refY1);
-            display.print(speedStr[i]);
-          }
-          drew = true;
-        }
-      }
-    }
-    if (drew) {
-      lastSpeed = currentSpeed;
-      lastSpeedUpdate = now;
-      componentUpdated = true;
-    }
-    drawDebugBox(display, boxLeft - 6, speedNumY - 2, w_speed3_max + 12, h_speed_max + 6);
-  }
-  tAfterSpeed = millis();
-
-  // endWrite + slow-frame diagnostics, shared by the deferral early-return and
-  // the normal end of frame.
-  auto finishFrame = [&]() {
-    display.endWrite();
-    unsigned long tFrameEnd = millis();
-    if (tFrameEnd - tFrame0 > 33) {
-      logPrintf("SLOW FRAME %lums: time+spd=%lu sb=%lu mid=%lu wx=%lu odo=%lu tail=%lu clk=%lu spr=%lu heap=%lu maxAlloc=%lu sp=%d fallback=%d\n",
-                (unsigned long)(tFrameEnd - tFrame0),
-                (unsigned long)(tAfterSpeed - tFrame0),
-                (unsigned long)(tAfterSb - tAfterSpeed),
-                (unsigned long)(tAfterMid - tAfterSb),
-                (unsigned long)(tAfterWeather - tAfterMid),
-                (unsigned long)(tAfterOdo - tAfterWeather),
-                (unsigned long)(tFrameEnd - tAfterOdo),
-                (unsigned long)tClockMs, (unsigned long)tSprMs,
-                (unsigned long)ESP.getFreeHeap(),
-                (unsigned long)ESP.getMaxAllocHeap(),
-                (int)speedSpriteValid(), (int)isSpeedFallback());
-    }
-  };
-
-  // Defer the throttle-gated lower-priority components (odo, sidebars, middle
-  // row, weather) when this frame's top phases (clock + speed sprite)
-  // already ate the 16.6ms 60FPS budget. A deferral is never repeated two
-  // frames in a row, so those components always make progress at their own
-  // REFRESH_* cadence.
-  static bool frameDeferredLast = false;
-  bool frameDeferRest =
-      !forceDraw && !frameDeferredLast &&
-      (millis() - tFrame0) > FRAME_DEFER_MS;
-  frameDeferredLast = frameDeferRest;
-  if (frameDeferRest) {
-    tAfterOdo = tAfterSb = tAfterMid = tAfterWeather = millis();
-    finishFrame();
-    return;
-  }
-
-  // --- SIDEBARS: Engine Temp & Fuel ---
-  static int lastFuelPct = -1;
-  static int lastEngineTemp = -999;
-  static int lastTempValW = 0;
-  static TextRunCache tempRun = {}, fuelRun = {};  // sidebar value text caches
-  static float animTempFill = 0.0f;
-  static float animFuelFill = 0.0f;
-  static int lastTempFillH = 0;
-  static int lastFuelFillH = 0;
-  static constexpr unsigned long SIDEBAR_EASE_MS = 400;
-
-  // Per-sidebar ease state
-  static float easeTempFrom = 0.0f, easeTempTo = 0.0f;
-  static float easeFuelFrom = 0.0f, easeFuelTo = 0.0f;
-  static unsigned long easeTempStart = 0, easeFuelStart = 0;
-
-  auto easeOutCubic = [](float t) -> float {
-    float inv = 1.0f - t;
-    return 1.0f - inv * inv * inv;
-  };
-
-  int currentFuel = displaySnap.fuelPercentage;
-  int currentTemp = (int)displaySnap.engineTemperature;
-  // Numeric readout only; color thresholds / bar fill / deadband stay metric.
-  int currentTempDisp = (UNITS_IMPERIAL
-                             ? (int)(cToF(displaySnap.engineTemperature) + 0.5f)
-                             : currentTemp);
-
-  float targetTempPct = 0.0f;
-  {
-    float tClamped = (float)constrain(currentTemp, TEMP_BAR_MIN, TEMP_BAR_MAX);
-    float tRange = (float)(TEMP_BAR_MAX - TEMP_BAR_MIN);
-    targetTempPct = (tRange > 0.0f) ? ((tClamped - (float)TEMP_BAR_MIN) / tRange) : 0.0f;
-  }
-  float targetFuelPct = constrain(currentFuel / 100.0f, 0.0f, 1.0f);
-
-  if (forceDraw) {
-    lastFuelPct = -1;
-    lastEngineTemp = -999;
-    animTempFill = targetTempPct;
-    animFuelFill = targetFuelPct;
-    easeTempFrom = targetTempPct;
-    easeTempTo = targetTempPct;
-    easeFuelFrom = targetFuelPct;
-    easeFuelTo = targetFuelPct;
-    lastTempFillH = 0;
-    lastFuelFillH = 0;
-  }
-
-  // Hysteresis deadband: the NTC value can still sit on an integer boundary
-  // after smoothing, and every ±1°C sensor tick used to restart the ease and
-  // redraw the number every frame (flicker). Only react to changes of at
-  // least one full step.
-  static constexpr int SIDEBAR_TEMP_DEADBAND_C = 2;
-  bool tempSigChanged = abs(currentTemp - lastEngineTemp) >= SIDEBAR_TEMP_DEADBAND_C;
-
-  // Start a new ease when the target changes significantly
-  if (tempSigChanged && fabsf(targetTempPct - easeTempTo) > 0.001f) {
-    easeTempFrom = animTempFill;
-    easeTempTo = targetTempPct;
-    easeTempStart = now;
-  }
-  if (fabsf(targetFuelPct - easeFuelTo) > 0.001f) {
-    easeFuelFrom = animFuelFill;
-    easeFuelTo = targetFuelPct;
-    easeFuelStart = now;
-  }
-
-  // Compute eased fill values (skip if already at target)
-  {
-    if (fabsf(animTempFill - easeTempTo) > 0.001f) {
-      float elapsed = (float)(now - easeTempStart);
-      float t = (elapsed >= (float)SIDEBAR_EASE_MS) ? 1.0f : (elapsed / (float)SIDEBAR_EASE_MS);
-      animTempFill = easeTempFrom + (easeTempTo - easeTempFrom) * easeOutCubic(t);
-      if (t >= 1.0f) animTempFill = easeTempTo;
-    }
-  }
-  {
-    if (fabsf(animFuelFill - easeFuelTo) > 0.001f) {
-      float elapsed = (float)(now - easeFuelStart);
-      float t = (elapsed >= (float)SIDEBAR_EASE_MS) ? 1.0f : (elapsed / (float)SIDEBAR_EASE_MS);
-      animFuelFill = easeFuelFrom + (easeFuelTo - easeFuelFrom) * easeOutCubic(t);
-      if (t >= 1.0f) animFuelFill = easeFuelTo;
-    }
-  }
-
-  // Left Sidebar: Engine Temp
-  bool tempMoving = (now - easeTempStart) < SIDEBAR_EASE_MS;
-  if (SHOW_ELEMENT_SIDEBAR_TEMP && (forceDraw || (IN_BAND_BUDGET &&
-      ((tempSigChanged || tempMoving) || forceDraw)))) {
-    if (tempSigChanged) lastEngineTemp = currentTemp;
-
-    int barX = SIDEBAR_LEFT_X, barY = SIDEBAR_LEFT_Y, barW = SIDEBAR_LEFT_BAR_WIDTH, barH = SIDEBAR_LEFT_BAR_HEIGHT;
-
-    // Colour ramp with three fade points, cold to hot: flat c_temp_norm below
-    // TEMP_WARN_LOW, norm->warn across LOW..YEL, warn->crit across YEL..RED, then
-    // flat c_temp_crit up to TEMP_BAR_MAX (the bar ends are scale only). The stops
-    // are blended in RGB565, so warn->crit walks yellow->orange->red on its own.
-    // The old third marker (TEMP_WARN_GRN) was never stored in NVS, never exported
-    // and never in the WebUI, and its branch swallowed the amber band below it -
-    // it was a leftover, so it is gone (issue #29); TEMP_WARN_LOW is its
-    // replacement, this time stored, backed up and editable.
-    uint16_t tempColor = rampColor3(currentTemp,
-                                    TEMP_WARN_LOW, c_temp_norm,
-                                    TEMP_WARN_YEL, c_temp_warn,
-                                    TEMP_WARN_RED, c_temp_crit);
-
-    drawAARoundRect(display, barX - 2, barY - 2, barW + 4, barH + 4, 4, tempColor);
-
-    int fillH = (int)(barH * animTempFill);
-    if (fillH > barH)
-      fillH = barH;
-    if (fillH < lastTempFillH) {
-      display.fillRect(barX, barY + barH - lastTempFillH, barW, lastTempFillH - fillH, TFT_BLACK);
-    }
-    lastTempFillH = fillH;
-    if (fillH > 0) {
-      fillAARoundRect(display, barX, barY + barH - fillH, barW, fillH, 0,
-                      tempColor, TFT_BLACK, TFT_BLACK);
-    }
-
-    char tBuf[16];
-    snprintf(tBuf, sizeof(tBuf), "%d", currentTempDisp);
-    display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    int tempTextW = display.textWidth(tBuf);
-
-    int numStartX = barX + barW + 6;
-
-    char valBuf[20];
-    snprintf(valBuf, sizeof(valBuf), "%d  %s", currentTempDisp,
-             tempUnitLabel(UNITS_IMPERIAL));
-    int valW = display.textWidth(valBuf);
-    int unitW = valW - tempTextW;   // gap + "c"
-    int pad = ((lastTempValW > tempTextW) ? lastTempValW : tempTextW) + unitW + 6;
-    lastTempValW = tempTextW;
-    // Per-character repaint of "NN  C": only the digits that changed (plus the
-    // unit tail they shift, because the glyphs are proportional) are erased and
-    // redrawn. The band is two rows taller than the glyphs so the degree circle
-    // below sits inside it and a moving number cannot leave half of it behind.
-    if (drawTextRun(display, tempRun, numStartX, barY + barH, ALIGN_LEFT,
-                    valBuf, tempColor, -13, 13, forceDraw)) {
-      // Degree circle centered in the 10 px gap between number and "c";
-      // drawn last so nothing repaints over it.
-      drawAACircle(display, numStartX + tempTextW + 5, barY + barH - 10, 2,
-                   tempColor);
-    }
-    drawDebugBox(display, barX - 2, barY - 2, barW + 4 + 6 + pad, barH + 4);
-  }
-
-  // Right Sidebar: Fuel
-  bool fuelMoving = (now - easeFuelStart) < SIDEBAR_EASE_MS;
-  if (SHOW_ELEMENT_SIDEBAR_FUEL && (forceDraw || (IN_BAND_BUDGET &&
-      ((currentFuel != lastFuelPct || fuelMoving) || forceDraw)))) {
-    lastFuelPct = currentFuel;
-
-    int barX = SIDEBAR_RIGHT_X, barY = SIDEBAR_RIGHT_Y, barW = SIDEBAR_RIGHT_BAR_WIDTH, barH = SIDEBAR_RIGHT_BAR_HEIGHT;
-
-    uint16_t fuelColor;
-    if (currentFuel >= 100) {
-      fuelColor = c_fuel_norm;
-    } else if (currentFuel >= FUEL_WARN_YEL) {
-      float range = (float)(100 - FUEL_WARN_YEL);
-      float t = (range > 0) ? (100 - currentFuel) / range : 1.0f;
-      fuelColor = blendColorLinear(c_fuel_norm, c_fuel_warn, t);
-    } else if (currentFuel >= FUEL_WARN_RED) {
-      float range = (float)(FUEL_WARN_YEL - FUEL_WARN_RED);
-      float t = (range > 0) ? (FUEL_WARN_YEL - currentFuel) / range : 1.0f;
-      fuelColor = blendColorLinear(c_fuel_warn, c_fuel_crit, t);
-    } else {
-      fuelColor = c_fuel_crit;
-    }
-
-    drawAARoundRect(display, barX - 2, barY - 2, barW + 4, barH + 4, 4, fuelColor);
-
-    int fillH = (int)(barH * animFuelFill);
-    if (fillH > barH)
-      fillH = barH;
-    if (fillH < 0)
-      fillH = 0;
-    if (fillH < lastFuelFillH) {
-      display.fillRect(barX, barY + barH - lastFuelFillH, barW, lastFuelFillH - fillH, TFT_BLACK);
-    }
-    lastFuelFillH = fillH;
-    if (fillH > 0) {
-      fillAARoundRect(display, barX, barY + barH - fillH, barW, fillH, 0,
-                      fuelColor, TFT_BLACK, TFT_BLACK);
-    }
-
-    char fBuf[10];
-    snprintf(fBuf, sizeof(fBuf), "%d%%", currentFuel);
-    display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    // Per-character repaint of "NN%" (right-aligned at the bar): only the digits
-    // that changed are erased and redrawn, inside the glyph band, so the bar
-    // outline next to it and the rows above/below stay untouched.
-    drawTextRun(display, fuelRun, barX - 5, barY + barH, ALIGN_RIGHT, fBuf,
-                fuelColor, -11, 11, forceDraw);
-    int fuelTxtW = display.textWidth(fBuf);
-    drawDebugBox(display, barX - 5 - fuelTxtW - 2, barY - 2, barW + 9 + fuelTxtW, barH + 4);
-  }
-
-  int displaySat = displaySnap.satellites;
-  float displayBat = displaySnap.batteryVoltage;
-  // The accel timer value is computed at full precision by the sensors;
-  // the display only samples it every 0.05s (20Hz) so the digit area
-  // redraws at 20Hz instead of every sensor tick (less flicker).
-  static float tmrShown = 0.0f;
-  static unsigned long lastTmrShownAt = 0;
-  {
-    unsigned long tNow = millis();
-    if (displaySnap.accelState != RUNNING || tNow - lastTmrShownAt >= 50) {
-      tmrShown = displaySnap.accelResultTime;
-      lastTmrShownAt = tNow;
-    }
-  }
-  // Format-only cap: a timer value wider than TMR_INT_DIGITS would index
-  // tmrCells[] below zero (issue #7).
-  float displayTmr = clampToCells(tmrShown, TMR_INT_DIGITS, TMR_DEC_DIGITS);
-  TimerState displayAccelState = displaySnap.accelState;
-  static int w_sat_max = 0, w_bat_max = 0, w_badge_max = 0, w_tmr_max = 0;
-  static uint16_t h_sat_max = 0, h_bat_max = 0, h_tmr_max = 0,
-                  h_badge_max = 0, w_bat_num_max = 0;
-  static bool bottomRowLayoutInit = false;
-
+// Shared bottom-row measurement: called from the classic sidebar position
+// (and the widget pass) every frame; re-measures only after a layout reset.
+static void measureBottomRow(bool layoutReset) {
   if (layoutReset) bottomRowLayoutInit = false;
   if (!bottomRowLayoutInit) {
     bottomRowLayoutInit = true;
@@ -1477,58 +891,601 @@ if (!vlw120Ready) {
     w_tmr_max = bw + w_s_unit;
     h_tmr_max = (bh > h_s_unit) ? bh : h_s_unit;
   }
+}
 
-  static int lastSatX = -1, lastSatY = -1;
-  static int lastTmrX = -1, lastTmrY = -1;
-  static int lastBatX = -1, lastBatY = -1;
+// Bottom-row display samples plus the 20 Hz accel-timer sampling the timer
+// readout depends on (no drawing).
+static void updateBottomRowState(const SensorSnapshot &displaySnap) {
+  displaySat = displaySnap.satellites;
+  displayBat = displaySnap.batteryVoltage;
+  // The accel timer value is computed at full precision by the sensors;
+  // the display only samples it every 0.05s (20Hz) so the digit area
+  // redraws at 20Hz instead of every sensor tick (less flicker).
+  {
+    unsigned long tNow = millis();
+    if (displaySnap.accelState != RUNNING || tNow - lastTmrShownAt >= 50) {
+      tmrShown = displaySnap.accelResultTime;
+      lastTmrShownAt = tNow;
+    }
+  }
+  // Format-only cap: a timer value wider than TMR_INT_DIGITS would index
+  // tmrCells[] below zero (issue #7).
+  displayTmr = clampToCells(tmrShown, TMR_INT_DIGITS, TMR_DEC_DIGITS);
+  displayAccelState = displaySnap.accelState;
+}
 
-  int satX = applyAlign(BIG_CENTER_X + OFFSET_BIG_SAT_X, w_sat_max, ALIGN_BIG_SAT);
-  int satY = BIG_CENTER_Y + OFFSET_BIG_SAT_Y;
-  int tmrTotalW = w_badge_max + 5 + w_tmr_max;
-  int badgeX = applyAlign(BIG_CENTER_X + OFFSET_BIG_TMR_X, tmrTotalW, ALIGN_BIG_TMR);
-  int tmrX = badgeX + w_badge_max + 5;
-  int tmrY = BIG_CENTER_Y + OFFSET_BIG_TMR_Y;
-  int batX = applyAlign(BIG_CENTER_X + OFFSET_BIG_BAT_X, w_bat_max, ALIGN_BIG_BAT);
-  int batY = BIG_CENTER_Y + OFFSET_BIG_BAT_Y;
+// Sidebar bar ease/hysteresis state machine (no drawing).
+static void updateSidebarEase(const SensorSnapshot &displaySnap, unsigned long now,
+                              bool forceDraw) {
+  int currentFuel = displaySnap.fuelPercentage;
+  int currentTemp = (int)displaySnap.engineTemperature;
 
-  bool forceDrawSat = forceDraw, forceDrawTmr = forceDraw,
-       forceDrawBat = forceDraw;
+  float targetTempPct = 0.0f;
+  {
+    float tClamped = (float)constrain(currentTemp, TEMP_BAR_MIN, TEMP_BAR_MAX);
+    float tRange = (float)(TEMP_BAR_MAX - TEMP_BAR_MIN);
+    targetTempPct = (tRange > 0.0f) ? ((tClamped - (float)TEMP_BAR_MIN) / tRange) : 0.0f;
+  }
+  float targetFuelPct = constrain(currentFuel / 100.0f, 0.0f, 1.0f);
+}
 
+// Sidebar column placement + erase-on-move, owned by the sidebar renderers
+// so the classic and widget passes share one source of truth. Each returns
+// the column force-redraw flag (frame forceDraw, or the box just moved).
+static bool placeSatCol(const ElemCtx &c) {
+  int satX = applyAlign(BIG_CENTER_X + c.cx, w_sat_max, c.align);
+  int satY = BIG_CENTER_Y + c.cy;
+  bool forceUpd = c.forceDraw;
   if (lastSatX >= 0 && lastSatY >= 0 &&
       (lastSatX != satX || lastSatY != satY)) {
     display.fillRect(lastSatX - 1, lastSatY - 1, w_sat_max + 2, h_sat_max + 2,
-                     TFT_BLACK);
-    forceDrawSat = true;
+                     c.bg);
+    forceUpd = true;
   }
   lastSatX = satX;
   lastSatY = satY;
+  sb_satX = satX;
+  sb_satY = satY;
+  return forceUpd;
+}
 
+static bool placeTmrCol(const ElemCtx &c) {
+  int tmrTotalW = w_badge_max + 5 + w_tmr_max;
+  int badgeX = applyAlign(BIG_CENTER_X + c.cx, tmrTotalW, c.align);
+  int tmrY = BIG_CENTER_Y + c.cy;
+  bool forceUpd = c.forceDraw;
   if (lastTmrX >= 0 && lastTmrY >= 0 &&
       (lastTmrX != badgeX || lastTmrY != tmrY)) {
     display.fillRect(lastTmrX - 1, lastTmrY - 2, tmrTotalW + 2,
-                     ((h_badge_max > h_tmr_max) ? h_badge_max : h_tmr_max) + 3, TFT_BLACK);
-    forceDrawTmr = true;
+                     ((h_badge_max > h_tmr_max) ? h_badge_max : h_tmr_max) + 3, c.bg);
+    forceUpd = true;
   }
   lastTmrX = badgeX;
   lastTmrY = tmrY;
+  sb_badgeX = badgeX;
+  sb_tmrX = badgeX + w_badge_max + 5;
+  sb_tmrY = tmrY;
+  sb_tmrTotalW = tmrTotalW;
+  return forceUpd;
+}
 
+static bool placeBatCol(const ElemCtx &c) {
+  int batX = applyAlign(BIG_CENTER_X + c.cx, w_bat_max, c.align);
+  int batY = BIG_CENTER_Y + c.cy;
+  bool forceUpd = c.forceDraw;
   if (lastBatX >= 0 && lastBatY >= 0 &&
       (lastBatX != batX || lastBatY != batY)) {
     display.fillRect(lastBatX - 1, lastBatY - 1, w_bat_max + 2, h_bat_max + 3,
-                     TFT_BLACK);
-    forceDrawBat = true;
+                     c.bg);
+    forceUpd = true;
   }
   lastBatX = batX;
   lastBatY = batY;
+  sb_batX = batX;
+  sb_batY = batY;
+  return forceUpd;
+}
 
-  tAfterSb = millis();
+// ----------------------------------------------------------------------------
+// Speed unit label ("km/h"): boot/forceDraw pass, exactly as the old inline block.
+// ----------------------------------------------------------------------------
+static void drawElemSpeedUnit(ElemCtx &c) {
+  int16_t x1, y1;
+  uint16_t w, h;
+  if (firstRun || c.forceDraw) {
+    firstRun = false;
+    if (c.show) {
+      display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
+      display.setTextColor(TFT_WHITE);
+      display.getTextBounds(speedUnitLabel(UNITS_IMPERIAL), 0, 0, &x1, &y1, &w, &h);
+      int unitX = BIG_CENTER_X + c.cx,
+          unitY = BIG_CENTER_Y + c.cy;
+      display.setCursor(unitX - (w / 2) - x1, unitY - y1);
+      display.print(speedUnitLabel(UNITS_IMPERIAL));
+      if (!c.inWidget) drawDebugBox(display, unitX - (w / 2) - 2, unitY - 2, w + 4, h + 4);
+    }
+  }
+}
 
+// ----------------------------------------------------------------------------
+// Dashboard signature text: drawn inside the forceDraw pass only.
+// ----------------------------------------------------------------------------
+static void drawElemSignature(ElemCtx &c) {
+  int16_t x1, y1;
+  uint16_t w, h;
+  if (c.forceDraw) {
+    if (c.show) {
+      display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
+      display.setTextColor(display.color565(150, 150, 150), c.bg);
+      display.getTextBounds(DASHBOARD_SIGNATURE, 0, 0, &x1, &y1, &w, &h);
+      int sigX = BIG_CENTER_X + c.cx,
+          sigY = BIG_CENTER_Y + c.cy;
+      display.setCursor(sigX - (w / 2) - x1, sigY - y1);
+      display.print(DASHBOARD_SIGNATURE);
+      if (!c.inWidget) drawDebugBox(display, sigX - (w / 2) - 2, sigY - 2, w + 4, h + 4);
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Speed-source badge (HAL / GPS / G+H). Anchors stay OFFSET_-style: drawBadge() adds BIG_CENTER itself.
+// ----------------------------------------------------------------------------
+static void drawElemSpeedSource(ElemCtx &c, const SensorSnapshot &displaySnap) {
+  int currentSourceState = displaySnap.speedSourceMode;
+  if (c.show &&
+      (currentSourceState != lastSpeedSourceState || c.forceDraw)) {
+    lastSpeedSourceState = currentSourceState;
+    componentUpdated = true;
+    const char *label = "HAL";
+    uint16_t color = TFT_CYAN;
+    if (currentSourceState == 1) {
+      label = "GPS";
+      color = TFT_YELLOW;
+    } else if (currentSourceState == 2) {
+      label = "G+H";
+      color = TFT_GREEN;
+    }
+    display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
+    // Measure the widest of the three source labels once so the badge keeps a
+    // constant size no matter which source is active (HAL / GPS / G+H).
+    static int srcBadgeW = 0;
+    if (srcBadgeW == 0) {
+      const char *labels[3] = {"HAL", "GPS", "G+H"};
+      int16_t bx, by;
+      uint16_t bw, bh;
+      srcBadgeW = 0;
+      for (int i = 0; i < 3; i++) {
+        display.getTextBounds(labels[i], 0, 0, &bx, &by, &bw, &bh);
+        if ((int)bw > srcBadgeW) srcBadgeW = bw;
+      }
+      srcBadgeW += 16;
+    }
+    drawBadge(label, c.cx, c.cy, color, srcBadgeW);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Phone-link badge: 1 Hz state poll, blink while pairing, solid when linked.
+// ----------------------------------------------------------------------------
+static void drawElemBle(ElemCtx &c) {
+  // Phone link indicator: 0 = radio idle, 1 = advertising (pairing), 2 = phone
+  // connected. The link state is polled at 1 Hz because the BLE callbacks run on
+  // the stack's own task and the display must not touch the GATT state directly.
+  // The icon is off when idle, blinks while pairing, and holds steady when a
+  // phone is linked - always white. The blink phase is derived from millis(), so
+  // it animates at the frame cadence (<= DISPLAY_REFRESH_MS) without touching BLE.
+  static constexpr unsigned long BLE_BLINK_HALF_MS = 500;
+  static int lastBleState = -1;
+  static int cachedBleState = -1;
+  static unsigned long lastBlePoll = 0;
+  static bool lastBleVisible = false;
+  unsigned long bleNow = millis();
+  if (cachedBleState < 0 || bleNow - lastBlePoll >= 1000) {
+    lastBlePoll = bleNow;
+    cachedBleState = btLinkState();
+  }
+  int currentBleState = (cachedBleState < 0) ? 0 : cachedBleState;
+
+  // Off when idle, blinking while pairing, solid once a phone is linked.
+  bool bleVisible = false;
+  if (currentBleState == 1) {
+    bleVisible = ((bleNow / BLE_BLINK_HALF_MS) % 2) == 0;
+  } else if (currentBleState == 2) {
+    bleVisible = true;
+  }
+
+  if (c.show &&
+      (currentBleState != lastBleState || bleVisible != lastBleVisible || c.forceDraw)) {
+    lastBleState = currentBleState;
+    lastBleVisible = bleVisible;
+    int bleX = BIG_CENTER_X + c.cx;
+    int bleY = BIG_CENTER_Y + c.cy;
+    display.fillRect(bleX, bleY - 3, 21, 18, c.bg);  // erase for every phase
+    if (bleVisible) {
+      // Linked shows the thickened rune; pairing the plain one.
+      drawBleIcon(bleX, bleY, TFT_WHITE, currentBleState == 2);
+    }
+    if (!c.inWidget) drawDebugBox(display, bleX, bleY - 3, 21, 18);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Clock + date row. One renderer: both halves share font metrics, the fixed digit slots and the erase-on-move boxes (cx/cy = time, cx2/cy2 = date).
+// ----------------------------------------------------------------------------
+static void drawElemClock(ElemCtx &c, const SensorSnapshot &displaySnap) {
+  int16_t tx1, ty1;
+  bool timeRowChanged = displaySnap.localHour != lastHour ||
+                        displaySnap.minute != lastMin ||
+                        displaySnap.day != lastDay;
+  if ((c.show || c.show2) &&
+      (timeRowChanged || c.forceDraw)) {
+    lastHour = displaySnap.localHour;
+    lastMin = displaySnap.minute;
+    lastDay = displaySnap.day;
+    componentUpdated = true;
+    char hourStr[4] = "--", minStr[4] = "--", dayStr[4] = "--",
+         monthStr[4] = "--", yearStr[4] = "--";
+    if (displaySnap.timeValid) {
+      snprintf(hourStr, 4, "%02d", displaySnap.localHour);
+      snprintf(minStr, 4, "%02d", displaySnap.minute);
+    }
+    if (displaySnap.dateValid) {
+      snprintf(dayStr, 4, "%02d", displaySnap.day);
+      snprintf(monthStr, 4, "%02d", displaySnap.month);
+      snprintf(yearStr, 4, "%02d", displaySnap.year);
+    }
+    static uint16_t w_sep_t = 0, h_sep_t = 0, w_sep_d = 0, h_sep_d = 0;
+    static int16_t tx1_sep_t = 0, tx1_sep_d = 0;
+    static int16_t ty1_sep_t = 0, ty1_sep_d = 0;
+    if (w_sep_t == 0) {
+      display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
+      display.getTextBounds(":", 0, 0, &tx1_sep_t, &ty1_sep_t, &w_sep_t, &h_sep_t);
+      display.getTextBounds("/", 0, 0, &tx1_sep_d, &ty1_sep_d, &w_sep_d, &h_sep_d);
+    }
+    display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
+    uint16_t w_h, h_h;
+    display.getTextBounds("88", 0, 0, &tx1, &ty1, &w_h, &h_h);
+    int16_t digitTY1 = ty1;
+    // Every digit gets a fixed 15px slot (DS-DIGIT xAdvance) and is
+    // right-anchored inside it, so digits, ghosts and separators never shift
+    // when values change ('1' is much narrower than '8' but fills the same
+    // slot).
+    const int dSlot = 15;
+    // Every separator sits in a fixed 4px gap between the glyph edges of the
+    // digit groups, so the spacing around ":" and "/" is even on both sides
+    // and never shifts when the digits change.
+    const int sepGap = 4;
+    int timeW = 16 + 6 + (2 * dSlot - 2 + sepGap + w_sep_t + sepGap + 1) + (2 * dSlot - 2);
+    int timeX = (BIG_CENTER_X + c.cx) - (timeW / 2);
+    int timeY = BIG_CENTER_Y + c.cy;
+    int tDigitsX = timeX + 22;
+    int tColonX = tDigitsX + (2 * dSlot - 2) + sepGap - tx1_sep_t;
+    int tMinX = tColonX + w_sep_t + sepGap + 1;
+
+    int dateW = 16 + 6 + (2 * dSlot - 2 + sepGap + w_sep_d + sepGap + 1) * 2 + (2 * dSlot - 2);
+    int dateX = (BIG_CENTER_X + c.cx2) - (dateW / 2);
+    int dateY = BIG_CENTER_Y + c.cy2;
+    int dDayX = dateX + 22;
+    int dSep1X = dDayX + (2 * dSlot - 2) + sepGap - tx1_sep_d;
+    int dMonthX = dSep1X + w_sep_d + sepGap + 1;
+    int dSep2X = dMonthX + (2 * dSlot - 2) + sepGap - tx1_sep_d;
+    int dYearX = dSep2X + w_sep_d + sepGap + 1;
+
+    int timeClearOfsY = std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_t) - 4;
+    int timeClearH = std::max(std::max((int)-2, (int)digitTY1 + (int)h_h), (int)ty1_sep_t + (int)h_sep_t) - std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_t) + 8;
+
+    int dateClearOfsY = std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_d) - 4;
+    int dateClearH = std::max(std::max((int)-2, (int)digitTY1 + (int)h_h), (int)ty1_sep_d + (int)h_sep_d) - std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_d) + 8;
+
+    if (lastTimeStartX >= 0 && lastTimeY >= 0 && lastTimeY != timeY) {
+      display.fillRect(lastTimeStartX - 8, lastTimeY + timeClearOfsY, lastTimeWidth + 16,
+                        timeClearH, c.bg);
+    }
+    lastTimeStartX = timeX;
+    lastTimeWidth = timeW;
+    lastTimeY = timeY;
+
+    if (lastDateStartX >= 0 && lastDateY >= 0 && lastDateY != dateY) {
+      display.fillRect(lastDateStartX - 8, lastDateY + dateClearOfsY, lastDateWidth + 16,
+                        dateClearH, c.bg);
+    }
+    lastDateStartX = dateX;
+    lastDateWidth = dateW;
+    lastDateY = dateY;
+
+    // One cache per two-digit group: a cell is repainted only when the digit in
+    // it changes, so a minute tick touches the ones column alone.
+    static CellRunCache hourRun = {}, minRun = {}, dayRun = {}, monthRun = {},
+                        yearRun = {};
+    static StaticTextCache colonRun = {}, sep1Run = {}, sep2Run = {};
+    if (c.show) {
+      drawClockIcon(timeX, timeY - 18, TFT_WHITE);
+      display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
+      drawDsPair(display, hourRun, hourStr, tDigitsX, timeY, c.forceDraw);
+      drawDsPair(display, minRun, minStr, tMinX, timeY, c.forceDraw);
+      if (!c.inWidget) drawDebugBox(display, timeX - 2, timeY + timeClearOfsY + 2, timeW + 12, timeClearH - 4);
+    }
+
+    if (c.show2) {
+      drawCalendarIcon(dateX, dateY - 18, TFT_WHITE);
+      display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
+      drawDsPair(display, dayRun, dayStr, dDayX, dateY, c.forceDraw);
+      drawDsPair(display, monthRun, monthStr, dMonthX, dateY, c.forceDraw);
+      drawDsPair(display, yearRun, yearStr, dYearX, dateY, c.forceDraw);
+    }
+
+    // Draw separators in Conthrax font (single switch). Static glyphs: painted
+    // only when their position or colour changes.
+    display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
+    if (c.show)
+      drawStaticText(display, colonRun, tColonX, timeY, ":", TFT_WHITE, c.forceDraw);
+    if (c.show2) {
+      drawStaticText(display, sep1Run, dSep1X, dateY, "/", TFT_WHITE, c.forceDraw);
+      drawStaticText(display, sep2Run, dSep2X, dateY, "/", TFT_WHITE, c.forceDraw);
+      if (!c.inWidget) drawDebugBox(display, dateX - 2, dateY + dateClearOfsY + 2, dateW + 4, dateClearH - 4);
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Big speed readout (sprite path + direct-panel fallback).
+// ----------------------------------------------------------------------------
+static void drawElemSpeed(ElemCtx &c, int currentSpeed) {
+  static unsigned long lastSpeedUpdate = 0;
+  if (c.show && ((currentSpeed != lastSpeed &&
+      (REFRESH_SPEED_MS == 0 || c.now - lastSpeedUpdate >= (unsigned long)REFRESH_SPEED_MS)) || c.forceDraw)) {
+    int speedNumX = BIG_CENTER_X + c.cx,
+        speedNumY = BIG_CENTER_Y + c.cy;
+
+    // Digit metrics are measured once per boot and cached; the sprite itself
+    // is (re)built by ensureSpeedSprite() at a safe point in loop(), never
+    // mid-frame, so a post-OTA rebuild can't stall this frame.
+    ensureSpeedMetrics();
+    int spdCount = spdCountCached;
+
+    char speedStr[12];
+    snprintf(speedStr, sizeof(speedStr), "%d", currentSpeed);
+    int len = strlen(speedStr);
+    int boxLeft = applyAlign(speedNumX, w_speed3_max, c.align);
+
+    // The direct-panel fallback below can skip frames (throttle); only commit
+    // the new speed once a draw actually happened so a skipped change still
+    // gets painted on the next redraw opportunity.
+    bool drew = false;
+    if (spValid) {
+      unsigned long tSpr0 = millis();
+      sp.fillSprite(c.bg);
+      if ((c.inWidget ? false : SHOW_GHOST_DIGITS)) {
+        sp.setTextColor(ghost_color);
+        for (int ci = 0; ci < spdCount; ci++) {
+          int cx = spdCellR[ci] + 4 - digitXOff[8] - digitWidth[8];
+          sp.setCursor(cx, 2 - refY1);
+          sp.print('8');
+        }
+      }
+      sp.setTextColor(TFT_WHITE);
+      for (int i = cellSkip(spdCount, len); i < len; i++) {
+        int d = digitIndex(speedStr[i]);
+        if (d < 0) continue;  // never index the metric tables out of range
+        int cellIdx = (spdCount - len) + i;
+        int cx = spdCellR[cellIdx] + 4 - digitXOff[d] - digitWidth[d] + digitRightOff[d];
+        sp.setCursor(cx, 2 - refY1);
+        sp.print(speedStr[i]);
+      }
+      sp.pushSprite(&display, boxLeft - 6, speedNumY - 2);
+      drew = true;
+      tSprMs = millis() - tSpr0;
+    } else {
+      // Direct-panel fallback (no sprite: OTA check, mem-saver or allocation
+      // failed). Reload the 120px VLW on the display if a mem release
+      // invalidated it, and cap the redraw rate so the big per-glyph SPI cost
+      // can't eat the whole frame budget at 60 FPS. During an OTA check the
+      // VLW file must NOT be re-read from flash mid-frame, and the last drawn
+      // digits stay on screen until the sprite is rebuilt.
+      static unsigned long lastFallbackDraw = 0;
+      bool canFallback =
+          !otaMemReleaseRequested && (c.forceDraw || c.now - lastFallbackDraw >= 33);
+      if (canFallback) {
+        lastFallbackDraw = c.now;
+if (!vlw120Ready) {
+          // In mem-saver mode the 45KB VLW120 buffer must stay freed (that is
+          // the whole point of the mode); reloading it here used to re-run the
+          // allocation on a fragmented heap and crash (bad_alloc -> abort).
+          // A VLW font load also allocates its glyph tables + the cached 120px
+          // buffer, so pre-check the largest free block: if it can't fit, stay
+          // in the (degraded, no-speed) fallback this frame instead of risking
+          // the uncaught new -> bad_alloc -> abort. Rechecked every frame until
+          // the heap recovers, so it self-heals.
+          if (!memSaverActive && (unsigned long)ESP.getMaxAllocHeap() >= 48000UL) {
+            display.loadVLWFont("/Fonts/DS-DIGIT_120px.vlw");
+            vlw120Ready = isVLW120FontReady();
+          }
+        }
+        if (vlw120Ready) {
+          if ((c.inWidget ? false : SHOW_GHOST_DIGITS)) {
+            display.setTextColor(ghost_color, c.bg);
+            for (int ci = 0; ci < spdCount; ci++) {
+              int cx = boxLeft + spdCellR[ci] - 2 - digitXOff[8] - digitWidth[8];
+              display.setCursor(cx, speedNumY - refY1);
+              display.print('8');
+            }
+          } else {
+            // No ghosts: erase every cell with an invisible black '8' so a
+            // narrow digit never leaves residue from a wider one.
+            display.setTextColor(c.bg);
+            for (int ci = 0; ci < spdCount; ci++) {
+              int cx = boxLeft + spdCellR[ci] - 2 - digitXOff[8] - digitWidth[8];
+              display.setCursor(cx, speedNumY - refY1);
+              display.print('8');
+            }
+          }
+          if ((c.inWidget ? false : SHOW_GHOST_DIGITS))
+            display.setTextColor(TFT_WHITE);
+          else
+            display.setTextColor(TFT_WHITE, c.bg);
+          for (int i = cellSkip(spdCount, len); i < len; i++) {
+            int d = digitIndex(speedStr[i]);
+            if (d < 0) continue;  // never index the metric tables out of range
+            int cellIdx = (spdCount - len) + i;
+            int cellRight = boxLeft + spdCellR[cellIdx];
+            int cx = cellRight - 2 - digitXOff[d] - digitWidth[d] + digitRightOff[d];
+            display.setCursor(cx, speedNumY - refY1);
+            display.print(speedStr[i]);
+          }
+          drew = true;
+        }
+      }
+    }
+    if (drew) {
+      lastSpeed = currentSpeed;
+      lastSpeedUpdate = c.now;
+      componentUpdated = true;
+    }
+    if (!c.inWidget) drawDebugBox(display, boxLeft - 6, speedNumY - 2, w_speed3_max + 12, h_speed_max + 6);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Engine-temp sidebar bar. c.cx/c.cy are the bar top-left (absolute, like the OFFSET_ vars they replace). Ease/hysteresis state lives in updateSidebarEase.
+// ----------------------------------------------------------------------------
+static void drawElemBarTemp(ElemCtx &c, const SensorSnapshot &displaySnap) {
+  int currentTemp = (int)displaySnap.engineTemperature;
+  int currentTempDisp = (UNITS_IMPERIAL
+                             ? (int)(cToF(displaySnap.engineTemperature) + 0.5f)
+                             : currentTemp);
+  bool tempSigChanged = abs(currentTemp - lastEngineTemp) >= SIDEBAR_TEMP_DEADBAND_C;
+  // Left Sidebar: Engine Temp
+  bool tempMoving = (c.now - easeTempStart) < SIDEBAR_EASE_MS;
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      ((tempSigChanged || tempMoving) || c.forceDraw)))) {
+    if (tempSigChanged) lastEngineTemp = currentTemp;
+
+    int barX = c.cx, barY = c.cy, barW = SIDEBAR_LEFT_BAR_WIDTH, barH = SIDEBAR_LEFT_BAR_HEIGHT;
+
+    // Colour ramp with three fade points, cold to hot: flat c_temp_norm below
+    // TEMP_WARN_LOW, norm->warn across LOW..YEL, warn->crit across YEL..RED, then
+    // flat c_temp_crit up to TEMP_BAR_MAX (the bar ends are scale only). The stops
+    // are blended in RGB565, so warn->crit walks yellow->orange->red on its own.
+    // The old third marker (TEMP_WARN_GRN) was never stored in NVS, never exported
+    // and never in the WebUI, and its branch swallowed the amber band below it -
+    // it was a leftover, so it is gone (issue #29); TEMP_WARN_LOW is its
+    // replacement, this time stored, backed up and editable.
+    uint16_t tempColor = rampColor3(currentTemp,
+                                    TEMP_WARN_LOW, c_temp_norm,
+                                    TEMP_WARN_YEL, c_temp_warn,
+                                    TEMP_WARN_RED, c_temp_crit);
+
+    drawAARoundRect(display, barX - 2, barY - 2, barW + 4, barH + 4, 4, tempColor);
+
+    int fillH = (int)(barH * animTempFill);
+    if (fillH > barH)
+      fillH = barH;
+    if (fillH < lastTempFillH) {
+      display.fillRect(barX, barY + barH - lastTempFillH, barW, lastTempFillH - fillH, c.bg);
+    }
+    lastTempFillH = fillH;
+    if (fillH > 0) {
+      fillAARoundRect(display, barX, barY + barH - fillH, barW, fillH, 0,
+                      tempColor, c.bg, c.bg);
+    }
+
+    char tBuf[16];
+    snprintf(tBuf, sizeof(tBuf), "%d", currentTempDisp);
+    display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
+    int tempTextW = display.textWidth(tBuf);
+
+    int numStartX = barX + barW + 6;
+
+    char valBuf[20];
+    snprintf(valBuf, sizeof(valBuf), "%d  %s", currentTempDisp,
+             tempUnitLabel(UNITS_IMPERIAL));
+    int valW = display.textWidth(valBuf);
+    int unitW = valW - tempTextW;   // gap + "c"
+    int pad = ((lastTempValW > tempTextW) ? lastTempValW : tempTextW) + unitW + 6;
+    lastTempValW = tempTextW;
+    // Per-character repaint of "NN  C": only the digits that changed (plus the
+    // unit tail they shift, because the glyphs are proportional) are erased and
+    // redrawn. The band is two rows taller than the glyphs so the degree circle
+    // below sits inside it and a moving number cannot leave half of it behind.
+    if (drawTextRun(display, tempRun, numStartX, barY + barH, ALIGN_LEFT,
+                    valBuf, tempColor, -13, 13, c.forceDraw)) {
+      // Degree circle centered in the 10 px gap between number and "c";
+      // drawn last so nothing repaints over it.
+      drawAACircle(display, numStartX + tempTextW + 5, barY + barH - 10, 2,
+                   tempColor);
+    }
+    if (!c.inWidget) drawDebugBox(display, barX - 2, barY - 2, barW + 4 + 6 + pad, barH + 4);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Fuel sidebar bar. Same ease state as the temp bar.
+// ----------------------------------------------------------------------------
+static void drawElemBarFuel(ElemCtx &c, const SensorSnapshot &displaySnap) {
+  int currentFuel = displaySnap.fuelPercentage;
+  // Right Sidebar: Fuel
+  bool fuelMoving = (c.now - easeFuelStart) < SIDEBAR_EASE_MS;
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      ((currentFuel != lastFuelPct || fuelMoving) || c.forceDraw)))) {
+    lastFuelPct = currentFuel;
+
+    int barX = c.cx, barY = c.cy, barW = SIDEBAR_RIGHT_BAR_WIDTH, barH = SIDEBAR_RIGHT_BAR_HEIGHT;
+
+    uint16_t fuelColor;
+    if (currentFuel >= 100) {
+      fuelColor = c_fuel_norm;
+    } else if (currentFuel >= FUEL_WARN_YEL) {
+      float range = (float)(100 - FUEL_WARN_YEL);
+      float t = (range > 0) ? (100 - currentFuel) / range : 1.0f;
+      fuelColor = blendColorLinear(c_fuel_norm, c_fuel_warn, t);
+    } else if (currentFuel >= FUEL_WARN_RED) {
+      float range = (float)(FUEL_WARN_YEL - FUEL_WARN_RED);
+      float t = (range > 0) ? (FUEL_WARN_YEL - currentFuel) / range : 1.0f;
+      fuelColor = blendColorLinear(c_fuel_warn, c_fuel_crit, t);
+    } else {
+      fuelColor = c_fuel_crit;
+    }
+
+    drawAARoundRect(display, barX - 2, barY - 2, barW + 4, barH + 4, 4, fuelColor);
+
+    int fillH = (int)(barH * animFuelFill);
+    if (fillH > barH)
+      fillH = barH;
+    if (fillH < 0)
+      fillH = 0;
+    if (fillH < lastFuelFillH) {
+      display.fillRect(barX, barY + barH - lastFuelFillH, barW, lastFuelFillH - fillH, c.bg);
+    }
+    lastFuelFillH = fillH;
+    if (fillH > 0) {
+      fillAARoundRect(display, barX, barY + barH - fillH, barW, fillH, 0,
+                      fuelColor, c.bg, c.bg);
+    }
+
+    char fBuf[10];
+    snprintf(fBuf, sizeof(fBuf), "%d%%", currentFuel);
+    display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
+    // Per-character repaint of "NN%" (right-aligned at the bar): only the digits
+    // that changed are erased and redrawn, inside the glyph band, so the bar
+    // outline next to it and the rows above/below stay untouched.
+    drawTextRun(display, fuelRun, barX - 5, barY + barH, ALIGN_RIGHT, fBuf,
+                fuelColor, -11, 11, c.forceDraw);
+    int fuelTxtW = display.textWidth(fBuf);
+    if (!c.inWidget) drawDebugBox(display, barX - 5 - fuelTxtW - 2, barY - 2, barW + 9 + fuelTxtW, barH + 4);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Satellite count. placeSatCol() owns the erase-on-move box and the column force-redraw flag.
+// ----------------------------------------------------------------------------
+static void drawElemSat(ElemCtx &c) {
+  bool forceDrawSat = placeSatCol(c);
   // -- Satellite count (icon with the count rendered below in Conthrax 10px,
   // same compact style as the accel badge) --
   static int satIconX = -1, satIconY = -1; // where the icon currently is
   static TextRunCache satRun = {};         // last value printed under the icon
-  bool satIconRedraw = (satIconX != satX || satIconY != satY);
-  if (SHOW_ELEMENT_SAT && (forceDraw || (IN_BAND_BUDGET &&
+  bool satIconRedraw = (satIconX != sb_satX || satIconY != sb_satY);
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
       (displaySat != lastSat || forceDrawSat)))) {
     lastSat = displaySat;
     componentUpdated = true;
@@ -1551,28 +1508,34 @@ if (!vlw120Ready) {
     uint16_t bw1_s, bh1_s;
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
     display.getTextBounds(satStr, 0, 0, &bx1_s, &by1_s, &bw1_s, &bh1_s);
-    int iconX = satX + (w_sat_max - 16) / 2;
-    int drawY = satY + 19 - by1_s;
-    if (forceDraw || satIconRedraw) {
+    int iconX = sb_satX + (w_sat_max - 16) / 2;
+    int drawY = sb_satY + 19 - by1_s;
+    if (c.forceDraw || satIconRedraw) {
       // The icon is static; repaint it only when first drawn or when its
       // position changes (full-screen redraws / layout changes).
-      display.fillRect(satX - 1, satY - 1, w_sat_max + 2, h_sat_max + 2,
-                        TFT_BLACK);
-      drawSatelliteIcon(iconX, satY + 1, TFT_WHITE);
-      satIconX = satX;
-      satIconY = satY;
+      display.fillRect(sb_satX - 1, sb_satY - 1, w_sat_max + 2, h_sat_max + 2,
+                        c.bg);
+      drawSatelliteIcon(iconX, sb_satY + 1, TFT_WHITE);
+      satIconX = sb_satX;
+      satIconY = sb_satY;
     }
     // Per-character: only the digits that changed are erased and repainted, each
     // erase box sized to the text band (by1_s is -baseline, bh1_s the line box),
     // so the satellite icon above and the rows below are never touched.
-    drawTextRun(display, satRun, satX + w_sat_max / 2, drawY, ALIGN_CENTER,
+    drawTextRun(display, satRun, sb_satX + w_sat_max / 2, drawY, ALIGN_CENTER,
                 satStr, TFT_WHITE, by1_s - 1, (int)bh1_s + 2,
-                forceDraw || satIconRedraw);
-    drawDebugBox(display, satX - 1, satY - 1, w_sat_max + 2, h_sat_max + 2);
+                c.forceDraw || satIconRedraw);
+    if (!c.inWidget) drawDebugBox(display, sb_satX - 1, sb_satY - 1, w_sat_max + 2, h_sat_max + 2);
   }
+}
 
+// ----------------------------------------------------------------------------
+// Accel status badge. placeTmrCol() owns the column erase-on-move (shared with the timer).
+// ----------------------------------------------------------------------------
+static void drawElemAccel(ElemCtx &c) {
+  bool forceDrawTmr = placeTmrCol(c);
   // -- Accel badge --
-  if (SHOW_ELEMENT_TMR && (forceDraw || (IN_BAND_BUDGET &&
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
       (displayAccelState != lastState || forceDrawTmr)))) {
     lastState = displayAccelState;
     componentUpdated = true;
@@ -1585,20 +1548,26 @@ if (!vlw120Ready) {
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
     display.getTextBounds(ACCEL_BADGE_LINE1, 0, 0, &bx1_b, &by1_b,
                           &bw1_b, &bh1_b);
-    int iconX = badgeX + (w_badge_max - 16) / 2;
-    display.setTextColor(timerColor, TFT_BLACK);
-    display.setCursor(badgeX + (w_badge_max - bw1_b) / 2 - bx1_b,
-                      tmrY + 19 - by1_b);
+    int iconX = sb_badgeX + (w_badge_max - 16) / 2;
+    display.setTextColor(timerColor, c.bg);
+    display.setCursor(sb_badgeX + (w_badge_max - bw1_b) / 2 - bx1_b,
+                      sb_tmrY + 19 - by1_b);
     display.print(ACCEL_BADGE_LINE1);
-    drawStopwatchIcon(iconX, tmrY + 1, timerColor);
+    drawStopwatchIcon(iconX, sb_tmrY + 1, timerColor);
   }
+}
 
+// ----------------------------------------------------------------------------
+// Accel timer readout (placeTmrCol again is idempotent with the accel renderer).
+// ----------------------------------------------------------------------------
+static void drawElemTmr(ElemCtx &c) {
+  bool forceDrawTmr = placeTmrCol(c);  // idempotent with the accel renderer
   // -- Timer --
   static int tmrCells[MAX_CELLS] = {0};
   static int tmrCellW = 0, tmrCellsCount = 0;
   static CellRunCache tmrRun = {};
   static StaticTextCache tmrUnitTxt = {};
-  if (layoutReset) tmrCellsCount = 0;
+  if (c.layoutReset) tmrCellsCount = 0;
   if (tmrCellsCount == 0) {
     tmrCellsCount = clampCells(TMR_INT_DIGITS + 1 + TMR_DEC_DIGITS);
     measureDs15Cells(tmrCells, tmrCellW, tmrCellsCount, TMR_INT_DIGITS);
@@ -1608,7 +1577,7 @@ if (!vlw120Ready) {
   static char lastTmrStr[12] = "";
   static TimerState lastStateTimer = READY;
   bool tmrChanged = strcmp(tmrStr, lastTmrStr) != 0 || displayAccelState != lastStateTimer;
-  if (SHOW_ELEMENT_TMR && (forceDraw || (IN_BAND_BUDGET &&
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
       (tmrChanged || forceDrawTmr)))) {
     strcpy(lastTmrStr, tmrStr);
     lastStateTimer = displayAccelState;
@@ -1618,24 +1587,31 @@ if (!vlw120Ready) {
             ? TFT_YELLOW
             : ((displayAccelState == FINISHED) ? TFT_GREEN : TFT_WHITE);
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    drawDsCells(display, tmrRun, tmrCells, tmrCellsCount, tmrX,
-                tmrY - ds15_refY1, tmrStr, timerColor, TMR_INT_DIGITS,
-                SHOW_GHOST_DIGITS, ghost_color, forceDraw);
+    drawDsCells(display, tmrRun, tmrCells, tmrCellsCount, sb_tmrX,
+                sb_tmrY - ds15_refY1, tmrStr, timerColor, TMR_INT_DIGITS,
+                (c.inWidget ? false : SHOW_GHOST_DIGITS), ghost_color, c.forceDraw);
     // Static " S" unit: repaints only on a full redraw or when the grid moves.
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    int sRight = tmrX + tmrCells[tmrCellsCount - 1];
-    drawStaticText(display, tmrUnitTxt, sRight - 2, tmrY - ds15_refY1, " S",
-                   timerColor, forceDraw);
-    drawDebugBox(display, badgeX - 1, tmrY - 2, tmrTotalW + 2, ((h_badge_max > h_tmr_max) ? h_badge_max : h_tmr_max) + 3);
+    int sRight = sb_tmrX + tmrCells[tmrCellsCount - 1];
+    drawStaticText(display, tmrUnitTxt, sRight - 2, sb_tmrY - ds15_refY1, " S",
+                   timerColor, c.forceDraw);
+    if (!c.inWidget) drawDebugBox(display, sb_badgeX - 1, sb_tmrY - 2, sb_tmrTotalW + 2, ((h_badge_max > h_tmr_max) ? h_badge_max : h_tmr_max) + 3);
   }
+}
 
+// ----------------------------------------------------------------------------
+// Battery readout. placeBatCol() owns the erase-on-move box.
+// ----------------------------------------------------------------------------
+static void drawElemBat(ElemCtx &c) {
+  bool forceDrawBat = placeBatCol(c);
+  int batX = sb_batX, batY = sb_batY;
   // -- Battery voltage --
   static int batCells[MAX_CELLS] = {0};
   static int batCellW = 0, batCellsCount = 0;
   static CellRunCache batRun = {};
   static StaticTextCache batUnitTxt = {};
   static BatteryIconCache batIcon = {};
-  if (layoutReset) batCellsCount = 0;
+  if (c.layoutReset) batCellsCount = 0;
   if (batCellsCount == 0) {
     batCellsCount = clampCells(BAT_INT_DIGITS + 1 + BAT_DEC_DIGITS);
     measureDs15Cells(batCells, batCellW, batCellsCount, BAT_INT_DIGITS);
@@ -1647,9 +1623,9 @@ if (!vlw120Ready) {
            clampToCells(displayBat, BAT_INT_DIGITS, BAT_DEC_DIGITS));
   static char lastBatStr[12] = "";
   static unsigned long lastBatUpdate = 0;
-  if (SHOW_ELEMENT_BAT && (forceDraw || (IN_BAND_BUDGET &&
-      ((strcmp(batStr, lastBatStr) != 0 && (REFRESH_BAT_MS == 0 || now - lastBatUpdate >= (unsigned long)REFRESH_BAT_MS)) || forceDrawBat)))) {
-    lastBatUpdate = now;
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      ((strcmp(batStr, lastBatStr) != 0 && (REFRESH_BAT_MS == 0 || c.now - lastBatUpdate >= (unsigned long)REFRESH_BAT_MS)) || forceDrawBat)))) {
+    lastBatUpdate = c.now;
     strcpy(lastBatStr, batStr);
     componentUpdated = true;
     uint16_t batColor = TFT_YELLOW;
@@ -1663,18 +1639,23 @@ if (!vlw120Ready) {
     int batClearH = h_bat_max + 6;
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
     drawDsCells(display, batRun, batCells, batCellsCount, batX + 14, batY,
-                batStr, batColor, BAT_INT_DIGITS, SHOW_GHOST_DIGITS,
-                ghost_color, forceDraw);
+                batStr, batColor, BAT_INT_DIGITS, (c.inWidget ? false : SHOW_GHOST_DIGITS),
+                ghost_color, c.forceDraw);
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
     int batRight = (batX + 14) + batCells[batCellsCount - 1];
     drawStaticText(display, batUnitTxt, batRight - 2, batY, " V", batColor,
-                   forceDraw);
+                   c.forceDraw);
     int iconCY = batY + ds15_refY1 + (h_bat_max / 2);
     drawBatteryIconCached(batIcon, batX, batteryIconTop(iconCY), displayBat,
-                          batColor, forceDraw);
-    drawDebugBox(display, batX, batClearTop, w_bat_max, batClearH);
+                          batColor, c.forceDraw);
+    if (!c.inWidget) drawDebugBox(display, batX, batClearTop, w_bat_max, batClearH);
   }
+}
 
+// ----------------------------------------------------------------------------
+// Instant fuel-economy readout with IST badge.
+// ----------------------------------------------------------------------------
+static void drawElemInstKml(ElemCtx &c, const SensorSnapshot &displaySnap) {
   // --- Instant KM/L ---
   float displayInstKml = displaySnap.instantKml;
   if (UNITS_IMPERIAL) displayInstKml = kmlToMpg(displaySnap.instantKml);
@@ -1685,14 +1666,14 @@ if (!vlw120Ready) {
   static float lastDispInstKml = -1.0f;
   static unsigned long lastInstUpdate = 0;
   bool instChanged = fabsf(displayInstKml - lastDispInstKml) >= 0.1f;
-  if (SHOW_ELEMENT_INST_KML && (forceDraw || (IN_BAND_BUDGET &&
-      ((instChanged && (REFRESH_INST_MS == 0 || now - lastInstUpdate >= (unsigned long)REFRESH_INST_MS)) || forceDraw)))) {
-    lastInstUpdate = now;
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      ((instChanged && (REFRESH_INST_MS == 0 || c.now - lastInstUpdate >= (unsigned long)REFRESH_INST_MS)) || c.forceDraw)))) {
+    lastInstUpdate = c.now;
     lastDispInstKml = displayInstKml;
     componentUpdated = true;
 
-    int instCenterX = BIG_CENTER_X + OFFSET_INST_KML_X;
-    int instY = BIG_CENTER_Y + OFFSET_INST_KML_Y;
+    int instCenterX = BIG_CENTER_X + c.cx;
+    int instY = BIG_CENTER_Y + c.cy;
 
     static uint16_t badgeW_ist = 0, badgeH_ist = 0;
     static int16_t badgeBx_ist = 0, badgeBy_ist = 0;
@@ -1715,7 +1696,7 @@ if (!vlw120Ready) {
     static int instCells[MAX_CELLS] = {0};
     static int instCellW = 0, instCellsCount = 0;
     static CellRunCache instRun = {};
-    if (layoutReset) instCellsCount = 0;
+    if (c.layoutReset) instCellsCount = 0;
     if (instCellsCount == 0) {
       instCellsCount = clampCells(INST_INT_DIGITS + 1 + INST_DEC_DIGITS);
       measureDs15Cells(instCells, instCellW, instCellsCount, INST_INT_DIGITS);
@@ -1729,18 +1710,18 @@ if (!vlw120Ready) {
 
     uint16_t w_right_ist = (badgeW_ist > w_kml_unit) ? badgeW_ist : w_kml_unit;
     int currentInstWidth = instCellW + 4 + w_right_ist;
-    int instNumAreaX = applyAlign(instCenterX, currentInstWidth, ALIGN_INST_KML);
+    int instNumAreaX = applyAlign(instCenterX, currentInstWidth, c.align);
 
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
     // Per-cell repaint. The static badge/unit column to the right is never
     // touched: each erase box stops at the cell's right edge.
     drawDsCells(display, instRun, instCells, instCellsCount, instNumAreaX, instY,
-                instStr, TFT_CYAN, INST_INT_DIGITS, SHOW_GHOST_DIGITS,
-                ghost_color, forceDraw);
+                instStr, TFT_CYAN, INST_INT_DIGITS, (c.inWidget ? false : SHOW_GHOST_DIGITS),
+                ghost_color, c.forceDraw);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
-    if (forceDraw) {
+    if (c.forceDraw) {
       int rightColInstX = instNumAreaX + instCellW + 4;
       int instBadgeX = rightColInstX + (w_right_ist - badgeW_ist) / 2;
       int instBadgeY = instY - 18;
@@ -1759,14 +1740,19 @@ if (!vlw120Ready) {
       display.print(economyUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
       int instTop = instY + std::min((int)ds15_refY1, -18);
       int instBottom = instY + (int)ds15_refY1 + (int)ds15_fontH;
-      drawDebugBox(display, instNumAreaX - 2, instTop - 2, currentInstWidth + 4,
+      if (!c.inWidget) drawDebugBox(display, instNumAreaX - 2, instTop - 2, currentInstWidth + 4,
                    instBottom - instTop + 4);
     }
   }
+}
 
+// ----------------------------------------------------------------------------
+// Average fuel-economy readout with AVG badge.
+// ----------------------------------------------------------------------------
+static void drawElemAvgKml(ElemCtx &c, const SensorSnapshot &displaySnap) {
   // --- Average KM/L ---
   float displayAvgKml = displaySnap.averageKml;
   if (UNITS_IMPERIAL) displayAvgKml = kmlToMpg(displaySnap.averageKml);
@@ -1774,13 +1760,13 @@ if (!vlw120Ready) {
   displayAvgKml = clampToCells(displayAvgKml, AVG_INT_DIGITS, AVG_DEC_DIGITS);
   static float lastDispAvgKml = -1.0f;
   bool avgChanged = fabsf(displayAvgKml - lastDispAvgKml) >= 0.1f;
-  if (SHOW_ELEMENT_AVG_KML && (forceDraw || (IN_BAND_BUDGET &&
-      (avgChanged || forceDraw)))) {
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      (avgChanged || c.forceDraw)))) {
     lastDispAvgKml = displayAvgKml;
     componentUpdated = true;
 
-    int avgCenterX = BIG_CENTER_X + OFFSET_AVG_KML_X;
-    int avgY = BIG_CENTER_Y + OFFSET_AVG_KML_Y;
+    int avgCenterX = BIG_CENTER_X + c.cx;
+    int avgY = BIG_CENTER_Y + c.cy;
 
     static uint16_t badgeW_avg = 0, badgeH_avg = 0;
     static int16_t badgeBx_avg = 0, badgeBy_avg = 0;
@@ -1800,7 +1786,7 @@ if (!vlw120Ready) {
     static int avgCells[MAX_CELLS] = {0};
     static int avgCellW = 0, avgCellsCount = 0;
     static CellRunCache avgRun = {};
-    if (layoutReset) avgCellsCount = 0;
+    if (c.layoutReset) avgCellsCount = 0;
     if (avgCellsCount == 0) {
       avgCellsCount = clampCells(AVG_INT_DIGITS + 1 + AVG_DEC_DIGITS);
       measureDs15Cells(avgCells, avgCellW, avgCellsCount, AVG_INT_DIGITS);
@@ -1814,18 +1800,18 @@ if (!vlw120Ready) {
 
     uint16_t w_right_avg = (badgeW_avg > w_kml_unit_avg) ? badgeW_avg : w_kml_unit_avg;
     int currentAvgWidth = avgCellW + 4 + w_right_avg;
-    int avgNumAreaX = applyAlign(avgCenterX, currentAvgWidth, ALIGN_AVG_KML);
+    int avgNumAreaX = applyAlign(avgCenterX, currentAvgWidth, c.align);
 
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
     // Per-cell repaint; the static badge/unit column to the right is never
     // covered, every erase box stops at its own cell's right edge.
     drawDsCells(display, avgRun, avgCells, avgCellsCount, avgNumAreaX, avgY,
-                avgStr, TFT_YELLOW, AVG_INT_DIGITS, SHOW_GHOST_DIGITS,
-                ghost_color, forceDraw);
+                avgStr, TFT_YELLOW, AVG_INT_DIGITS, (c.inWidget ? false : SHOW_GHOST_DIGITS),
+                ghost_color, c.forceDraw);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
-    if (forceDraw) {
+    if (c.forceDraw) {
       int rightColAvgX = avgNumAreaX + avgCellW + 4;
       int avgBadgeX = rightColAvgX + (w_right_avg - badgeW_avg) / 2;
       int avgBadgeY = avgY - 18;
@@ -1843,27 +1829,32 @@ if (!vlw120Ready) {
       display.print(economyUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
       int avgTop = avgY + std::min((int)ds15_refY1, -18);
       int avgBottom = avgY + (int)ds15_refY1 + (int)ds15_fontH;
-      drawDebugBox(display, avgNumAreaX - 2, avgTop - 2, currentAvgWidth + 4,
+      if (!c.inWidget) drawDebugBox(display, avgNumAreaX - 2, avgTop - 2, currentAvgWidth + 4,
                    avgBottom - avgTop + 4);
     }
   }
+}
 
+// ----------------------------------------------------------------------------
+// Average-speed readout with AVG badge.
+// ----------------------------------------------------------------------------
+static void drawElemAvgSpeed(ElemCtx &c, const SensorSnapshot &displaySnap) {
   // --- Average Speed (3 int digits, no decimal) ---
   float displayAvgSpd = displaySnap.averageSpeed;
   if (UNITS_IMPERIAL) displayAvgSpd = kmhToMph(displaySnap.averageSpeed);
   displayAvgSpd = clampToCells(displayAvgSpd, AVG_SPEED_INT_DIGITS, AVG_SPEED_DEC_DIGITS);
   static float lastDispAvgSpd = -1.0f;
   bool avgSpdChanged = fabsf(displayAvgSpd - lastDispAvgSpd) >= 1.0f;
-  if (SHOW_ELEMENT_AVG_SPEED && (forceDraw || (IN_BAND_BUDGET &&
-      (avgSpdChanged || forceDraw)))) {
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      (avgSpdChanged || c.forceDraw)))) {
     lastDispAvgSpd = displayAvgSpd;
     componentUpdated = true;
 
-    int avgSpdCenterX = BIG_CENTER_X + OFFSET_AVG_SPEED_X;
-    int avgSpdY = BIG_CENTER_Y + OFFSET_AVG_SPEED_Y;
+    int avgSpdCenterX = BIG_CENTER_X + c.cx;
+    int avgSpdY = BIG_CENTER_Y + c.cy;
 
     static uint16_t w_kmh_unit = 0;
     static uint16_t badgeW_avgSpd = 0, badgeH_avgSpd = 0;
@@ -1882,7 +1873,7 @@ if (!vlw120Ready) {
     static int avgSpdCells[MAX_CELLS] = {0};
     static int avgSpdCellW = 0, avgSpdCellsCount = 0;
     static CellRunCache avgSpdRun = {};
-    if (layoutReset) avgSpdCellsCount = 0;
+    if (c.layoutReset) avgSpdCellsCount = 0;
     if (avgSpdCellsCount == 0) {
       avgSpdCellsCount = clampCells(AVG_SPEED_INT_DIGITS + (AVG_SPEED_DEC_DIGITS > 0 ? 1 + AVG_SPEED_DEC_DIGITS : 0));
       measureDs15Cells(avgSpdCells, avgSpdCellW, avgSpdCellsCount, AVG_SPEED_DEC_DIGITS > 0 ? AVG_SPEED_INT_DIGITS : -1);
@@ -1900,19 +1891,19 @@ if (!vlw120Ready) {
 
     uint16_t w_right_avgSpd = (badgeW_avgSpd > w_kmh_unit) ? badgeW_avgSpd : w_kmh_unit;
     int currentAvgSpdWidth = avgSpdCellW + 4 + w_right_avgSpd;
-    int avgSpdNumAreaX = applyAlign(avgSpdCenterX, currentAvgSpdWidth, ALIGN_AVG_SPEED);
+    int avgSpdNumAreaX = applyAlign(avgSpdCenterX, currentAvgSpdWidth, c.align);
 
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
     // Per-cell repaint; the static badge/unit column to the right is never
     // covered, every erase box stops at its own cell's right edge.
     drawDsCells(display, avgSpdRun, avgSpdCells, avgSpdCellsCount,
                 avgSpdNumAreaX, avgSpdY, avgSpdStr, TFT_YELLOW,
-                AVG_SPEED_INT_DIGITS, SHOW_GHOST_DIGITS, ghost_color, forceDraw,
+                AVG_SPEED_INT_DIGITS, (c.inWidget ? false : SHOW_GHOST_DIGITS), ghost_color, c.forceDraw,
                 AVG_SPEED_DEC_DIGITS > 0 ? AVG_SPEED_INT_DIGITS : -1);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
-    if (forceDraw) {
+    if (c.forceDraw) {
       int rightColAvgSpdX = avgSpdNumAreaX + avgSpdCellW + 4;
       int avgSpdBadgeX = rightColAvgSpdX + (w_right_avgSpd - badgeW_avgSpd) / 2;
       int avgSpdBadgeY = avgSpdY - 18;
@@ -1929,14 +1920,19 @@ if (!vlw120Ready) {
       display.print(speedUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
       int avgSpdTop = avgSpdY + std::min((int)ds15_refY1, -18);
       int avgSpdBottom = avgSpdY + (int)ds15_refY1 + (int)ds15_fontH;
-      drawDebugBox(display, avgSpdNumAreaX - 2, avgSpdTop - 2,
+      if (!c.inWidget) drawDebugBox(display, avgSpdNumAreaX - 2, avgSpdTop - 2,
                    currentAvgSpdWidth + 4, avgSpdBottom - avgSpdTop + 4);
     }
   }
+}
 
+// ----------------------------------------------------------------------------
+// Session max-speed readout with MAX badge.
+// ----------------------------------------------------------------------------
+static void drawElemMaxSpeed(ElemCtx &c, const SensorSnapshot &displaySnap) {
   // --- Max Speed (session peak, RAM-only; resets on reboot) ---
   float displayMaxSpd = displaySnap.maxSpeed;
   if (UNITS_IMPERIAL) displayMaxSpd = kmhToMph(displaySnap.maxSpeed);
@@ -1954,13 +1950,13 @@ if (!vlw120Ready) {
     display.getTextBounds("88", 0, 0, &msfx, &msfy, &msfw, &msfh);
     ds15_fontH = msfh;
   }
-  if (SHOW_ELEMENT_MAX_SPEED && (forceDraw || (IN_BAND_BUDGET &&
-      (maxSpdChanged || forceDraw)))) {
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      (maxSpdChanged || c.forceDraw)))) {
     lastDispMaxSpd = displayMaxSpd;
     componentUpdated = true;
 
-    int maxSpdCenterX = BIG_CENTER_X + OFFSET_MAX_SPEED_X;
-    int maxSpdY = BIG_CENTER_Y + OFFSET_MAX_SPEED_Y;
+    int maxSpdCenterX = BIG_CENTER_X + c.cx;
+    int maxSpdY = BIG_CENTER_Y + c.cy;
 
     static uint16_t w_kmh_unit_maxSpd = 0;
     static uint16_t badgeW_maxSpd = 0, badgeH_maxSpd = 0;
@@ -1979,7 +1975,7 @@ if (!vlw120Ready) {
     static int maxSpdCells[MAX_CELLS] = {0};
     static int maxSpdCellW = 0, maxSpdCellsCount = 0;
     static CellRunCache maxSpdRun = {};
-    if (layoutReset) maxSpdCellsCount = 0;
+    if (c.layoutReset) maxSpdCellsCount = 0;
     if (maxSpdCellsCount == 0) {
       maxSpdCellsCount = clampCells(MAX_SPEED_INT_DIGITS + (MAX_SPEED_DEC_DIGITS > 0 ? 1 + MAX_SPEED_DEC_DIGITS : 0));
       measureDs15Cells(maxSpdCells, maxSpdCellW, maxSpdCellsCount, MAX_SPEED_DEC_DIGITS > 0 ? MAX_SPEED_INT_DIGITS : -1);
@@ -1997,19 +1993,19 @@ if (!vlw120Ready) {
 
     uint16_t w_right_maxSpd = (badgeW_maxSpd > w_kmh_unit_maxSpd) ? badgeW_maxSpd : w_kmh_unit_maxSpd;
     int currentMaxSpdWidth = maxSpdCellW + 4 + w_right_maxSpd;
-    int maxSpdNumAreaX = applyAlign(maxSpdCenterX, currentMaxSpdWidth, ALIGN_MAX_SPEED);
+    int maxSpdNumAreaX = applyAlign(maxSpdCenterX, currentMaxSpdWidth, c.align);
 
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
     // Per-cell repaint; the static badge/unit column to the right is never
     // covered, every erase box stops at its own cell's right edge.
     drawDsCells(display, maxSpdRun, maxSpdCells, maxSpdCellsCount,
                 maxSpdNumAreaX, maxSpdY, maxSpdStr, TFT_MAGENTA,
-                MAX_SPEED_INT_DIGITS, SHOW_GHOST_DIGITS, ghost_color, forceDraw,
+                MAX_SPEED_INT_DIGITS, (c.inWidget ? false : SHOW_GHOST_DIGITS), ghost_color, c.forceDraw,
                 MAX_SPEED_DEC_DIGITS > 0 ? MAX_SPEED_INT_DIGITS : -1);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
     // updates.
-    if (forceDraw) {
+    if (c.forceDraw) {
       int rightColMaxSpdX = maxSpdNumAreaX + maxSpdCellW + 4;
       int maxSpdBadgeX = rightColMaxSpdX + (w_right_maxSpd - badgeW_maxSpd) / 2;
       int maxSpdBadgeY = maxSpdY - 18;
@@ -2026,14 +2022,19 @@ if (!vlw120Ready) {
       display.print(speedUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
       int maxSpdTop = maxSpdY + std::min((int)ds15_refY1, -18);
       int maxSpdBottom = maxSpdY + (int)ds15_refY1 + (int)ds15_fontH;
-      drawDebugBox(display, maxSpdNumAreaX - 2, maxSpdTop - 2,
+      if (!c.inWidget) drawDebugBox(display, maxSpdNumAreaX - 2, maxSpdTop - 2,
                    currentMaxSpdWidth + 4, maxSpdBottom - maxSpdTop + 4);
     }
   }
+}
 
+// ----------------------------------------------------------------------------
+// Fuel-litres readout.
+// ----------------------------------------------------------------------------
+static void drawElemFuelLtrs(ElemCtx &c, const SensorSnapshot &displaySnap) {
   // --- Fuel Liters (FUEL_INT_DIGITS + dot + FUEL_DEC_DIGITS cells) ---
   // The shipped default (1 + 1) gives 3 cells, so the readout caps at 9.5 L;
   // users who log more than 9.9 L raise FUEL_INT_DIGITS to 2 in the WebUI
@@ -2043,14 +2044,14 @@ if (!vlw120Ready) {
   displayFuelLtrs = clampToCells(displayFuelLtrs, FUEL_INT_DIGITS, FUEL_DEC_DIGITS);
   static float lastDispFuelLtrs = -1.0f;
   static unsigned long lastFuelUpdate = 0;
-  if (SHOW_ELEMENT_FUEL_LTRS && (forceDraw || (IN_BAND_BUDGET &&
-      ((fabsf(displayFuelLtrs - lastDispFuelLtrs) >= 0.1f && (REFRESH_FUEL_MS == 0 || now - lastFuelUpdate >= (unsigned long)REFRESH_FUEL_MS)) || forceDraw)))) {
-    lastFuelUpdate = now;
+  if (c.show && (c.forceDraw || (IN_BAND_BUDGET &&
+      ((fabsf(displayFuelLtrs - lastDispFuelLtrs) >= 0.1f && (REFRESH_FUEL_MS == 0 || c.now - lastFuelUpdate >= (unsigned long)REFRESH_FUEL_MS)) || c.forceDraw)))) {
+    lastFuelUpdate = c.now;
     lastDispFuelLtrs = displayFuelLtrs;
     componentUpdated = true;
 
-    int fuelCenterX = BIG_CENTER_X + OFFSET_FUEL_LTRS_X;
-    int fuelY = BIG_CENTER_Y + OFFSET_FUEL_LTRS_Y;
+    int fuelCenterX = BIG_CENTER_X + c.cx;
+    int fuelY = BIG_CENTER_Y + c.cy;
 
     static uint16_t w_fuel_unit = 0;
     static int fuelLayoutMode = -1;
@@ -2066,7 +2067,7 @@ if (!vlw120Ready) {
     static int fuelCellW = 0, fuelCellsCount = 0;
     static CellRunCache fuelRun = {};
     static StaticTextCache fuelUnitTxt = {};
-    if (layoutReset) fuelCellsCount = 0;
+    if (c.layoutReset) fuelCellsCount = 0;
     if (fuelCellsCount == 0) {
       fuelCellsCount = clampCells(FUEL_INT_DIGITS + 1 + FUEL_DEC_DIGITS);
       measureDs15Cells(fuelCells, fuelCellW, fuelCellsCount, FUEL_INT_DIGITS);
@@ -2076,7 +2077,7 @@ if (!vlw120Ready) {
     snprintf(fuelStr, sizeof(fuelStr), "%.*f", FUEL_DEC_DIGITS, displayFuelLtrs);
 
     int totalW = fuelCellW + 4 + w_fuel_unit;
-    int fuelNumAreaX = applyAlign(fuelCenterX, totalW, ALIGN_FUEL_LTRS);
+    int fuelNumAreaX = applyAlign(fuelCenterX, totalW, c.align);
     int unitX = fuelNumAreaX + fuelCellW + 4;
 
     display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
@@ -2084,17 +2085,321 @@ if (!vlw120Ready) {
     // erase box stops at the cell's right edge, so the unit label to the right
     // and the rows above/below are never covered.
     drawDsCells(display, fuelRun, fuelCells, fuelCellsCount, fuelNumAreaX,
-                fuelY, fuelStr, TFT_CYAN, FUEL_INT_DIGITS, SHOW_GHOST_DIGITS,
-                ghost_color, forceDraw);
+                fuelY, fuelStr, TFT_CYAN, FUEL_INT_DIGITS, (c.inWidget ? false : SHOW_GHOST_DIGITS),
+                ghost_color, c.forceDraw);
     // Static unit label: repaints only on a full redraw or when it moves.
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
     drawStaticText(display, fuelUnitTxt, unitX, fuelY - 1,
-                   fuelUnitLabel(UNITS_IMPERIAL), TFT_CYAN, forceDraw);
+                   fuelUnitLabel(UNITS_IMPERIAL), TFT_CYAN, c.forceDraw);
 
-    if (SHOW_ELEMENT_BOUNDS)
-      drawDebugBox(display, fuelNumAreaX - 2, fuelY + (int)ds15_refY1 - 2, totalW + 4,
+    if (!c.inWidget && SHOW_ELEMENT_BOUNDS)
+      if (!c.inWidget) drawDebugBox(display, fuelNumAreaX - 2, fuelY + (int)ds15_refY1 - 2, totalW + 4,
                    (int)ds15_fontH + 4);
   }
+}
+
+// ----------------------------------------------------------------------------
+// Odometer readout (the weather-repaint re-run flag stays the file-scope weatherPaintedFrame).
+// ----------------------------------------------------------------------------
+static void drawElemOdo(ElemCtx &c, const SensorSnapshot &displaySnap) {
+  double displayOdo = (UNITS_IMPERIAL ? kmToMi(displaySnap.totalDistanceKm)
+                                       : displaySnap.totalDistanceKm);
+  // Cap to ODO_INT_DIGITS cells: 100000.0 km formats 8 chars for the 7 cells of
+  // the shipped config and indexes odoCells[] below zero (issue #7). Display
+  // only - the stored odometer keeps its full value.
+  {
+    double odoHi = pow(10.0, (double)clampCells(ODO_INT_DIGITS)) - (ODO_DEC_DIGITS > 0 ? 0.5 : 1.0);
+    if (displayOdo > odoHi) displayOdo = odoHi;
+  }
+  if (c.show && (c.forceDraw || (fabs(displayOdo - lastDispOdo) >= 0.1 ||
+      weatherPaintedFrame))) {
+    lastDispOdo = displayOdo;
+    componentUpdated = true;
+    static uint16_t w_odo_unit_max = 0, h_odo_max = 0;
+    static int odoLayoutMode = -1;
+    int odoMode = UNITS_IMPERIAL ? 1 : 0;
+    if (odoLayoutMode != odoMode) {
+      odoLayoutMode = odoMode;
+      int16_t tx1, ty1;
+      uint16_t tw1, th1, tw2, th2;
+      display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
+      display.getTextBounds("999999.9", 0, 0, &tx1, &ty1, &tw1, &th1);
+      h_odo_max = th1;
+      display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
+      display.getTextBounds(odoUnitLabel(UNITS_IMPERIAL), 0, 0, &tx1, &ty1, &tw2, &th2);
+      w_odo_unit_max = tw2;
+      if (th2 > h_odo_max) h_odo_max = th2;
+    }
+    static int odoCells[MAX_CELLS] = {0};
+    static int odoCellW = 0, odoCellsCount = 0;
+    static CellRunCache odoRun = {};
+    static StaticTextCache odoUnitTxt = {};
+    if (c.layoutReset) odoCellsCount = 0;
+    if (odoCellsCount == 0) {
+      odoCellsCount = clampCells(ODO_INT_DIGITS + 1 + ODO_DEC_DIGITS);
+      measureDs15Cells(odoCells, odoCellW, odoCellsCount, ODO_INT_DIGITS);
+    }
+    int odoUnitGap = 1;
+    int odoCellX = BIG_CENTER_X + c.cx - ((odoCellW + odoUnitGap + w_odo_unit_max) / 2);
+    int odoUnitX = odoCellX + odoCellW + odoUnitGap;
+
+    char odoNumStr[20];
+    snprintf(odoNumStr, sizeof(odoNumStr), "%.*f", ODO_DEC_DIGITS, displayOdo);
+
+    int16_t odoY = (BIG_CENTER_Y + c.cy) - h_odo_max - ds15_refY1;
+    int odoClearY = odoY + ds15_refY1 - 2;
+    int odoClearW = odoCellW + odoUnitGap + w_odo_unit_max + 4;
+
+    display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
+    // Per-cell repaint. The weather widget is drawn before this and may have
+    // covered part of the readout, so a frame in which it painted repaints
+    // every cell (that is the only reason this block runs at all then).
+    drawDsCells(display, odoRun, odoCells, odoCellsCount, odoCellX, odoY,
+                odoNumStr, TFT_WHITE, ODO_INT_DIGITS, (c.inWidget ? false : SHOW_GHOST_DIGITS),
+                ghost_color, c.forceDraw || weatherPaintedFrame);
+
+    display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
+    drawStaticText(display, odoUnitTxt, odoUnitX, odoY,
+                   odoUnitLabel(UNITS_IMPERIAL), TFT_WHITE,
+                   c.forceDraw || weatherPaintedFrame);
+    if (!c.inWidget) drawDebugBox(display, odoCellX - 2, odoClearY, odoClearW, h_odo_max + 4);
+  }
+}
+
+void updateBigDisplay(const SensorSnapshot &snap) {
+  // (frame statics hoisted to file scope above: the widget
+  // renderers share the caches with this classic pass)
+  // Startup ramp: smoothly scale display values from 0 to actual over ~3s
+  SensorSnapshot displaySnap = snap;
+  unsigned long rampElapsed = millis() - g_startupTime;
+  if (rampElapsed < STARTUP_RAMP_DURATION_MS) {
+    float t = (float)rampElapsed / (float)STARTUP_RAMP_DURATION_MS;
+    float rampFactor = t * (2.0f - t);
+    displaySnap.currentSpeed *= rampFactor;
+    displaySnap.fuelLiters *= rampFactor;
+    displaySnap.fuelPercentage = (int)(displaySnap.fuelPercentage * rampFactor);
+    displaySnap.batteryVoltage *= rampFactor;
+    displaySnap.engineTemperature *= rampFactor;
+    displaySnap.satellites = (int)(displaySnap.satellites * rampFactor);
+    displaySnap.instantKml *= rampFactor;
+    displaySnap.averageKml *= rampFactor;
+    displaySnap.averageSpeed *= rampFactor;
+  }
+  display.startWrite();
+
+  // Diagnostics: per-phase frame timing, logged only when the frame exceeds
+  // the 60 FPS budget (33ms). Breakdown points at the guilty component.
+  g_tFrame0 = millis();
+  unsigned long tAfterSpeed = g_tFrame0, tAfterOdo = g_tFrame0, tAfterWeather = g_tFrame0;
+  unsigned long tClockMs = 0;
+  unsigned long tAfterSb = g_tFrame0, tAfterMid = g_tFrame0;
+
+  // Detect a units-system toggle (metric <-> imperial). On change, force a
+  // full redraw so every unit label (KM/H, KM/L, MI, GAL, deg F) and the
+  // converted values repaint in one frame. The POST handler already sets
+  // forceFullRedraw on save; this is defense-in-depth for any other path.
+  static int lastUnitsMode = 0;
+  static bool unitsInit = false;
+  int unitsMode = UNITS_IMPERIAL ? 1 : 0;
+  if (unitsInit && unitsMode != lastUnitsMode) {
+    forceFullRedraw = true;
+  }
+  lastUnitsMode = unitsMode;
+  unitsInit = true;
+
+  // Trip-reset confirmation (issue #17): when the button, the Web UI or a
+  // factory reset zeroes the trip, repaint the whole panel in one frame so the
+  // trip widgets snap to 0 instead of easing down over several refreshes.
+  static unsigned long lastTripResetNotice = 0;
+  if (tripResetNoticeMs != lastTripResetNotice) {
+    lastTripResetNotice = tripResetNoticeMs;
+    forceFullRedraw = true;
+  }
+
+  bool forceDraw =
+      firstRun || forceFullRedraw;
+  bool layoutReset = forceFullRedraw;
+  if (forceFullRedraw) {
+    display.fillScreen(TFT_BLACK);
+    forceFullRedraw = false;
+  }
+  componentUpdated = false;
+  weatherPaintedFrame = false;
+  int16_t x1, y1, tx1, ty1;
+  uint16_t w, h;
+  unsigned long now = millis();
+
+  // Classic-frame rendering context: anchors are the OFFSET_* values and
+  // visibility the SHOW_ELEMENT_* cfg, so every block behaves exactly as
+  // before; the widget pass builds the same struct with cell anchors.
+  ElemCtx c;
+  c.now = now;
+  c.forceDraw = forceDraw;
+  c.layoutReset = layoutReset;
+  c.inWidget = false;
+  c.bg = TFT_BLACK;
+  c.align = ALIGN_CENTER;
+
+  c.cx = OFFSET_BIG_SPEED_UNIT_X;
+  c.cy = OFFSET_BIG_SPEED_UNIT_Y;
+  c.show = SHOW_ELEMENT_SPEED_UNIT;
+  drawElemSpeedUnit(c);
+  c.cx = OFFSET_BIG_SIGNATURE_X;
+  c.cy = OFFSET_BIG_SIGNATURE_Y;
+  c.show = SHOW_ELEMENT_SIGNATURE;
+  drawElemSignature(c);
+
+  c.cx = OFFSET_HALL_ICON_X;
+  c.cy = OFFSET_HALL_ICON_Y;
+  c.show = SHOW_ELEMENT_SPEED_SOURCE;
+  drawElemSpeedSource(c, displaySnap);
+
+  c.cx = OFFSET_BLE_ICON_X;
+  c.cy = OFFSET_BLE_ICON_Y;
+  c.show = SHOW_ELEMENT_BLE;
+  drawElemBle(c);
+
+  unsigned long tClock0 = now;
+  // Measure DS-DIGIT_28px digit metrics once, before the time/date row uses
+  // them for fixed-slot positioning (this also loads the VLW font the row
+  // needs).
+  ensureDs15Metrics();
+  c.cx = OFFSET_BIG_TIME_X;
+  c.cy = OFFSET_BIG_TIME_Y;
+  c.show = SHOW_ELEMENT_TIME;
+  c.cx2 = OFFSET_BIG_DATE_X;
+  c.cy2 = OFFSET_BIG_DATE_Y;
+  c.show2 = SHOW_ELEMENT_DATE;
+  drawElemClock(c, displaySnap);
+  tClockMs = millis() - tClock0;
+
+  int currentSpeed = (UNITS_IMPERIAL ? (int)(kmhToMph(displaySnap.currentSpeed) + 0.5f)
+                                     : (int)displaySnap.currentSpeed);
+  // Cap to the configured digit count: 100 km/h with SPEED_DIGITS=2 formats 3
+  // chars for 2 cells, and the right-align index goes negative (issue #7).
+  // A negative speed would put '-' through the digit tables, so floor at 0.
+  if (currentSpeed < 0) currentSpeed = 0;
+  else {
+    int spdHi = (int)powf(10.0f, (float)clampCells(SPEED_DIGITS)) - 1;
+    if (currentSpeed > spdHi) currentSpeed = spdHi;
+  }
+  c.cx = OFFSET_BIG_SPEED_NUM_X;
+  c.cy = OFFSET_BIG_SPEED_NUM_Y;
+  c.align = ALIGN_BIG_SPEED_NUM;
+  c.show = SHOW_ELEMENT_SPEED;
+  drawElemSpeed(c, currentSpeed);
+  tAfterSpeed = millis();
+
+  // endWrite + slow-frame diagnostics, shared by the deferral early-return and
+  // the normal end of frame.
+  auto finishFrame = [&]() {
+    display.endWrite();
+    unsigned long tFrameEnd = millis();
+    if (tFrameEnd - g_tFrame0 > 33) {
+      logPrintf("SLOW FRAME %lums: time+spd=%lu sb=%lu mid=%lu wx=%lu odo=%lu tail=%lu clk=%lu spr=%lu heap=%lu maxAlloc=%lu sp=%d fallback=%d\n",
+                (unsigned long)(tFrameEnd - g_tFrame0),
+                (unsigned long)(tAfterSpeed - g_tFrame0),
+                (unsigned long)(tAfterSb - tAfterSpeed),
+                (unsigned long)(tAfterMid - tAfterSb),
+                (unsigned long)(tAfterWeather - tAfterMid),
+                (unsigned long)(tAfterOdo - tAfterWeather),
+                (unsigned long)(tFrameEnd - tAfterOdo),
+                (unsigned long)tClockMs, (unsigned long)tSprMs,
+                (unsigned long)ESP.getFreeHeap(),
+                (unsigned long)ESP.getMaxAllocHeap(),
+                (int)speedSpriteValid(), (int)isSpeedFallback());
+    }
+  };
+
+  // Defer the throttle-gated lower-priority components (odo, sidebars, middle
+  // row, weather) when this frame's top phases (clock + speed sprite)
+  // already ate the 16.6ms 60FPS budget. A deferral is never repeated two
+  // frames in a row, so those components always make progress at their own
+  // REFRESH_* cadence.
+  static bool frameDeferredLast = false;
+  bool frameDeferRest =
+      !forceDraw && !frameDeferredLast &&
+      (millis() - g_tFrame0) > FRAME_DEFER_MS;
+  frameDeferredLast = frameDeferRest;
+  if (frameDeferRest) {
+    tAfterOdo = tAfterSb = tAfterMid = tAfterWeather = millis();
+    finishFrame();
+    return;
+  }
+
+  // --- SIDEBARS: Engine Temp & Fuel ---
+  // (sidebar ease state and the easeOutCubic curve moved to file scope so
+  // the bar renderers share them with this state machine)
+  updateSidebarEase(displaySnap, now, forceDraw);
+
+  c.cx = SIDEBAR_LEFT_X;
+  c.cy = SIDEBAR_LEFT_Y;
+  c.show = SHOW_ELEMENT_SIDEBAR_TEMP;
+  drawElemBarTemp(c, displaySnap);
+
+  c.cx = SIDEBAR_RIGHT_X;
+  c.cy = SIDEBAR_RIGHT_Y;
+  c.show = SHOW_ELEMENT_SIDEBAR_FUEL;
+  drawElemBarFuel(c, displaySnap);
+
+  updateBottomRowState(displaySnap);
+  measureBottomRow(layoutReset);
+
+  tAfterSb = millis();
+
+  c.cx = OFFSET_BIG_SAT_X;
+  c.cy = OFFSET_BIG_SAT_Y;
+  c.align = ALIGN_BIG_SAT;
+  c.show = SHOW_ELEMENT_SAT;
+  drawElemSat(c);
+
+  c.cx = OFFSET_BIG_TMR_X;
+  c.cy = OFFSET_BIG_TMR_Y;
+  c.align = ALIGN_BIG_TMR;
+  c.show = SHOW_ELEMENT_TMR;
+  drawElemAccel(c);
+
+  c.cx = OFFSET_BIG_TMR_X;
+  c.cy = OFFSET_BIG_TMR_Y;
+  c.align = ALIGN_BIG_TMR;
+  c.show = SHOW_ELEMENT_TMR;
+  drawElemTmr(c);
+
+  c.cx = OFFSET_BIG_BAT_X;
+  c.cy = OFFSET_BIG_BAT_Y;
+  c.align = ALIGN_BIG_BAT;
+  c.show = SHOW_ELEMENT_BAT;
+  drawElemBat(c);
+
+  c.cx = OFFSET_INST_KML_X;
+  c.cy = OFFSET_INST_KML_Y;
+  c.align = ALIGN_INST_KML;
+  c.show = SHOW_ELEMENT_INST_KML;
+  drawElemInstKml(c, displaySnap);
+
+  c.cx = OFFSET_AVG_KML_X;
+  c.cy = OFFSET_AVG_KML_Y;
+  c.align = ALIGN_AVG_KML;
+  c.show = SHOW_ELEMENT_AVG_KML;
+  drawElemAvgKml(c, displaySnap);
+
+  c.cx = OFFSET_AVG_SPEED_X;
+  c.cy = OFFSET_AVG_SPEED_Y;
+  c.align = ALIGN_AVG_SPEED;
+  c.show = SHOW_ELEMENT_AVG_SPEED;
+  drawElemAvgSpeed(c, displaySnap);
+
+  c.cx = OFFSET_MAX_SPEED_X;
+  c.cy = OFFSET_MAX_SPEED_Y;
+  c.align = ALIGN_MAX_SPEED;
+  c.show = SHOW_ELEMENT_MAX_SPEED;
+  drawElemMaxSpeed(c, displaySnap);
+
+  c.cx = OFFSET_FUEL_LTRS_X;
+  c.cy = OFFSET_FUEL_LTRS_Y;
+  c.align = ALIGN_FUEL_LTRS;
+  c.show = SHOW_ELEMENT_FUEL_LTRS;
+  drawElemFuelLtrs(c, displaySnap);
 
   tAfterMid = millis();
 
@@ -2168,68 +2473,10 @@ if (!vlw120Ready) {
   }
   tAfterWeather = millis();
 
-  double displayOdo = (UNITS_IMPERIAL ? kmToMi(displaySnap.totalDistanceKm)
-                                       : displaySnap.totalDistanceKm);
-  // Cap to ODO_INT_DIGITS cells: 100000.0 km formats 8 chars for the 7 cells of
-  // the shipped config and indexes odoCells[] below zero (issue #7). Display
-  // only - the stored odometer keeps its full value.
-  {
-    double odoHi = pow(10.0, (double)clampCells(ODO_INT_DIGITS)) - (ODO_DEC_DIGITS > 0 ? 0.5 : 1.0);
-    if (displayOdo > odoHi) displayOdo = odoHi;
-  }
-  if (SHOW_ELEMENT_ODO && (forceDraw || (fabs(displayOdo - lastDispOdo) >= 0.1 ||
-      weatherPaintedFrame))) {
-    lastDispOdo = displayOdo;
-    componentUpdated = true;
-    static uint16_t w_odo_unit_max = 0, h_odo_max = 0;
-    static int odoLayoutMode = -1;
-    int odoMode = UNITS_IMPERIAL ? 1 : 0;
-    if (odoLayoutMode != odoMode) {
-      odoLayoutMode = odoMode;
-      int16_t tx1, ty1;
-      uint16_t tw1, th1, tw2, th2;
-      display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-      display.getTextBounds("999999.9", 0, 0, &tx1, &ty1, &tw1, &th1);
-      h_odo_max = th1;
-      display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-      display.getTextBounds(odoUnitLabel(UNITS_IMPERIAL), 0, 0, &tx1, &ty1, &tw2, &th2);
-      w_odo_unit_max = tw2;
-      if (th2 > h_odo_max) h_odo_max = th2;
-    }
-    static int odoCells[MAX_CELLS] = {0};
-    static int odoCellW = 0, odoCellsCount = 0;
-    static CellRunCache odoRun = {};
-    static StaticTextCache odoUnitTxt = {};
-    if (layoutReset) odoCellsCount = 0;
-    if (odoCellsCount == 0) {
-      odoCellsCount = clampCells(ODO_INT_DIGITS + 1 + ODO_DEC_DIGITS);
-      measureDs15Cells(odoCells, odoCellW, odoCellsCount, ODO_INT_DIGITS);
-    }
-    int odoUnitGap = 1;
-    int odoCellX = BIG_CENTER_X + OFFSET_BIG_ODO_X - ((odoCellW + odoUnitGap + w_odo_unit_max) / 2);
-    int odoUnitX = odoCellX + odoCellW + odoUnitGap;
-
-    char odoNumStr[20];
-    snprintf(odoNumStr, sizeof(odoNumStr), "%.*f", ODO_DEC_DIGITS, displayOdo);
-
-    int16_t odoY = (BIG_CENTER_Y + OFFSET_BIG_ODO_Y) - h_odo_max - ds15_refY1;
-    int odoClearY = odoY + ds15_refY1 - 2;
-    int odoClearW = odoCellW + odoUnitGap + w_odo_unit_max + 4;
-
-    display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
-    // Per-cell repaint. The weather widget is drawn before this and may have
-    // covered part of the readout, so a frame in which it painted repaints
-    // every cell (that is the only reason this block runs at all then).
-    drawDsCells(display, odoRun, odoCells, odoCellsCount, odoCellX, odoY,
-                odoNumStr, TFT_WHITE, ODO_INT_DIGITS, SHOW_GHOST_DIGITS,
-                ghost_color, forceDraw || weatherPaintedFrame);
-
-    display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
-    drawStaticText(display, odoUnitTxt, odoUnitX, odoY,
-                   odoUnitLabel(UNITS_IMPERIAL), TFT_WHITE,
-                   forceDraw || weatherPaintedFrame);
-    drawDebugBox(display, odoCellX - 2, odoClearY, odoClearW, h_odo_max + 4);
-  }
+  c.cx = OFFSET_BIG_ODO_X;
+  c.cy = OFFSET_BIG_ODO_Y;
+  c.show = SHOW_ELEMENT_ODO;
+  drawElemOdo(c, displaySnap);
   tAfterOdo = millis();
 
   finishFrame();
