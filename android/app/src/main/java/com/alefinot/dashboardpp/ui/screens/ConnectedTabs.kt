@@ -74,6 +74,8 @@ import com.alefinot.dashboardpp.viewmodel.ConnectionUiState
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import com.alefinot.dashboardpp.viewmodel.TripRow
 import com.alefinot.dashboardpp.viewmodel.TripsViewModel
+import com.alefinot.dashboardpp.widget.LayoutJson
+import com.alefinot.dashboardpp.widget.WidgetLayoutRuntime
 import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
@@ -143,8 +145,27 @@ fun AppShell(
     LaunchedEffect(Unit) {
         schema = withContext(Dispatchers.Default) { loadConfigSchema(context) }
     }
+    // Extracted from the constructor call: K2 loses the suspend context of a
+    // lambda passed as a named argument inside `remember { schema?.let { ... } }`,
+    // and these two bodies call suspend functions.
+    val layoutProvider: suspend () -> String? = { WidgetLayoutRuntime.store(context).exportJson() }
+    val layoutRestorer: suspend (Map<*, *>) -> Boolean = { raw ->
+        val doc = LayoutJson.parse(raw)
+        doc != null && WidgetLayoutRuntime.store(context).apply(doc)
+    }
     val store = remember(link, schema) {
-        schema?.let { ConfigStore(BleConfigGateway(BleApi(link), link), it, storeScope) }
+        schema?.let {
+            ConfigStore(
+                BleConfigGateway(BleApi(link), link),
+                it,
+                storeScope,
+                // The widget layout is not a settings row and never rides config.get;
+                // a backup carries it through the process-wide layout store instead
+                // (widget plan, phase 4).
+                layoutProvider = layoutProvider,
+                layoutRestorer = layoutRestorer,
+            )
+        }
     }
 
     // Android's permission is the first reason a dashboard can be out of range, and it is

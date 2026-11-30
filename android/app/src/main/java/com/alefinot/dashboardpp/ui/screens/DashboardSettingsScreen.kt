@@ -202,13 +202,19 @@ fun DashboardSettingsScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        note = if (uri == null) "" else try {
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(store.export().toByteArray(Charsets.UTF_8))
+        if (uri == null) {
+            note = ""
+        } else scope.launch {
+            // `export` is suspend: a backup written on a link that has not fetched
+            // the widget layout yet pulls it once before the file is built.
+            note = try {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(store.export().toByteArray(Charsets.UTF_8))
+                }
+                "written to ${uri.lastPathSegment}"
+            } catch (e: Exception) {
+                "export failed: ${e.message}"
             }
-            "written to ${uri.lastPathSegment}"
-        } catch (e: Exception) {
-            "export failed: ${e.message}"
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
