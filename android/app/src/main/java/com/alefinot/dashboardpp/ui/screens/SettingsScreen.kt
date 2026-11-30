@@ -135,7 +135,9 @@ import com.alefinot.dashboardpp.weather.WeatherWriter
  * what the phone pushes to the unit; and **Updates** last, so nobody scrolls past a
  * flash by accident. Inside a group, [GroupHead]s name the parts — the same small cyan
  * labels the page already used over its storage and drive blocks, now given to every
- * part, so an open card can be scanned by name instead of read top to bottom.
+ * part, so an open card can be scanned by name instead of read top to bottom. Each row states
+ * itself as well: the sentence that used to explain every switch is gone (2026-11-30), which is
+ * also what let a row shrink to the height of a finger.
  */
 @Composable
 fun SettingsScreen(
@@ -315,20 +317,12 @@ fun SettingsScreen(
         ) {
             GroupHead("STARTUP")
             Spacer(Modifier.height(6.dp))
-            Text(
-                "The floating tour of the app\u2019s pages and main features. It opens " +
-                    "at every start of the app until you switch it off here, or flag it " +
-                    "on the tour itself.",
-                color = HudColors.TextMuted,
-                style = HudeCfgNote(),
-            )
-            Spacer(Modifier.height(12.dp))
             ToggleRow(
                 label = "SHOW AT STARTUP",
                 on = !tutorialHidden,
                 toggleLabel = "show the start tour at startup",
             ) { on -> scope.launch { settings.setTutorialHidden(!on) } }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             HudButton(
                 "SHOW START TUTORIAL",
                 modifier = Modifier.fillMaxWidth(),
@@ -346,13 +340,6 @@ fun SettingsScreen(
                 on = motionOn,
                 toggleLabel = "motion",
             ) { on -> scope.launch { settings.setMotionEnabled(on) } }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Page transitions, animated gauges and counters, and the small moves as " +
-                    "settings open or close.",
-                color = HudColors.TextDim,
-                style = HudeCfgNote(),
-            )
         }
 
         // ── Always on ────────────────────────────────────────────────────
@@ -360,8 +347,10 @@ fun SettingsScreen(
         // recorder and the weather feed with no window open, and back on their own after a
         // reboot. It is a card of its own because it is the only part of the app the phone
         // itself can veto - three times, on three different system pages, none of them this
-        // one - and an owner who does not know that reads a silent week as a broken app. So
-        // the card states what it does, what it needs, and what ends it, in that order.
+        // one - and an owner who does not know that reads a silent week as a broken app. So the
+        // card is the switch, then the three grants it needs, each with its own status line. The
+        // prose that used to explain the mode around them went on 2026-11-30; the amber warning
+        // above the grants is the one line that stays, because it is the one that can go away.
         GroupCard(
             title = "Always On",
             badge = R.drawable.ic_app_background,
@@ -396,21 +385,11 @@ fun SettingsScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "The app keeps one Bluetooth link to the dashboard it last talked to, starts " +
-                    "recording when the ignition does and stops when the link dies, and keeps " +
-                    "the weather feed fresh - with the app closed, and again after the phone " +
-                    "reboots. It asks no other car: a unit you disconnected by hand stays " +
-                    "disconnected until you press CONNECT.",
-                color = HudColors.TextMuted,
-                style = HudeCfgNote(),
-            )
-            Spacer(Modifier.height(8.dp))
             // The sentence a first week needs, shown once, before the owner has had a reason
             // to look for it. It disappears the moment they press the battery button, because
             // at that point the answer is either yes or visibly not.
             if (backgroundOn && !exempt && !batteryPromptDone) {
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "This phone is still allowed to put the app to sleep. The first button " +
                         "below is what stops it.",
@@ -471,15 +450,6 @@ fun SettingsScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(backgroundLine, color = HudColors.TextMuted, style = HudeCfgNote())
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Swiping the app away changes nothing: the link and the recorder stay up. " +
-                    "The one thing that ends it is Settings → Apps → Dashboard++ → Force stop, " +
-                    "and the app cannot undo that by itself - open it once and the lane comes " +
-                    "back.",
-                color = HudColors.TextDim,
-                style = HudeCfgNote(),
-            )
         }
 
         // ── Trips & Storage ──────────────────────────────────────────────
@@ -488,9 +458,10 @@ fun SettingsScreen(
         // three cards - the switches, the folder, and the actions over the files - and
         // the folder answer, the one that decides whether a drive can be found in a
         // file manager at all, sat under its own heading at the far end of the page.
-        // The page's switches live in cards with the sentence that explains them, not on
-        // bare rows whose label is at the left edge of the screen and whose switch is at the
-        // right one. `label { color: var(--accent-cyan) }` is still the page's own colour.
+        // The page's switches live on short tiles inside a named part of a card, not on bare
+        // rows whose label is at the left edge of the screen and whose switch is at the right
+        // one, and since 2026-11-30 without the sentence that used to explain each of them: the
+        // head above says which part they belong to, the label says what the switch does.
         GroupCard(
             title = "Trips & Storage",
             badge = R.drawable.ic_app_trips,
@@ -533,7 +504,7 @@ fun SettingsScreen(
                     TripLogService.reconsider(context)
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             // One switch for both directions (maintainer, 2026-11-25): START resets the
             // dashboard's trip, and the dashboard's own reset (GPIO25 or RESET TRIP) starts
             // a new app trip. Reopening the app is not a reset - the recorded drive
@@ -544,14 +515,6 @@ fun SettingsScreen(
                 on = tripSyncOn,
                 toggleLabel = "trip sync with the dashboard",
             ) { on -> scope.launch { settings.setTripSyncEnabled(on) } }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "START also resets the dashboard's trip. A dashboard trip reset (GPIO25 " +
-                    "button or RESET TRIP) starts a new app trip. Reopening the app never " +
-                    "resets anything: the recorded drive continues.",
-                color = HudColors.TextDim,
-                style = HudeCfgNote(),
-            )
 
             Spacer(Modifier.height(16.dp))
             // ROUTE QUALITY and AUTO QUALITY moved to the Live Map card on 2026-11-30:
@@ -645,8 +608,6 @@ fun SettingsScreen(
                 },
             )
             Spacer(Modifier.height(8.dp))
-            Text(chosenMapStyle.sentence, color = HudColors.TextMuted, style = HudeCfgNote())
-            Spacer(Modifier.height(4.dp))
             // The provider's credit, in settings as well as on the map: the tile policies ask
             // for the attribution where the tiles are seen, and the map's own chip is the
             // small print of a surface the owner can also hide behind a shelf.
@@ -660,13 +621,6 @@ fun SettingsScreen(
             // does, and the Live page behind this accordion reads the same row.
             GroupHead("RAIL CYCLE")
             Spacer(Modifier.height(4.dp))
-            Text(
-                "Which grounds the Live page's map mark steps through: one press lays the next " +
-                    "checked ground under the map. All checked steps through every style; the " +
-                    "menu above still sets the ground the map starts on.",
-                color = HudColors.TextMuted, style = HudeCfgNote(),
-            )
-            Spacer(Modifier.height(8.dp))
             MapStyles.ALL.forEach { style ->
                 val checked = style.id in cycleShown
                 // One flip for both targets: the row and the switch share it, so a tap anywhere
@@ -746,7 +700,7 @@ fun SettingsScreen(
                 },
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             // The safety net under the slider above, and a separate switch because the two answer
             // different questions: the slider sets how much the *live* line keeps, this decides
             // whether a *recorded* drive steps down when the phone cannot draw it (maintainer,
@@ -756,13 +710,6 @@ fun SettingsScreen(
                 on = adaptiveQuality,
                 toggleLabel = "automatic route quality",
             ) { on -> scope.launch { settings.setAdaptiveQuality(on) } }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Steps a recorded drive's route from 3 000 points down only when the page " +
-                    "cannot hold 20 fps. Nothing written to disk changes.",
-                color = HudColors.TextDim,
-                style = HudeCfgNote(),
-            )
 
             Spacer(Modifier.height(14.dp))
             // The cache is one folder per ground (the tile file name starts with the source's
@@ -791,7 +738,7 @@ fun SettingsScreen(
                 on = weatherOn,
                 toggleLabel = "push weather",
             ) { on -> scope.launch { weatherSettings.setEnabled(on) } }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             // The card's two forced pushes, split by which position they fetch for:
             // REFRESH asks the unit where the car is, PUSH NOW (below) uses the city field
             // above it. Neither waits for the 5-minute schedule, and neither falls back to
@@ -1238,11 +1185,16 @@ private fun GroupCard(
 }
 
 /**
- * A switch with its own label and the sentence that explains it.
+ * One switch, one name.
  *
  * The label and the switch used to be the two ends of a full-width row, which on this tablet
  * is 1800 px apart. Here the pair is one block inside a card: the words say what the switch
  * does, and the switch is next to them.
+ *
+ * The tile is as short as the finger allows. [HudToggle]'s touch target is the app's 48 dp
+ * floor and that is what sets the row's height, so the padding on top of it is only what the
+ * hairline needs to stay off the label - the explanatory sentence that used to sit under each
+ * row is gone (2026-11-30), and with it the reason the row had to be tall.
  */
 @Composable
 private fun ToggleRow(
@@ -1262,10 +1214,10 @@ private fun ToggleRow(
             .clip(HudRadius.RowShape)
             .background(HudColors.Track)
             .border(1.dp, HudColors.CardHairline, HudRadius.RowShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(label, color = HudColors.Cyan, style = HudeFormLabel())
         }
         HudToggle(on = on, label = toggleLabel, onToggle = onToggle)
