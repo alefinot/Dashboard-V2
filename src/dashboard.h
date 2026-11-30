@@ -859,6 +859,11 @@ int layoutApplyJson(JsonVariantConst doc, const char **why);
 // from the classic screen ("Use current classic layout").
 void layoutErase();
 
+// Commit a RAM-built document (the starter-layout derivation in ui.cpp): same
+// bounds snapping, overlap/element de-duplication and persistence as
+// layout.set, minus the JSON round-trip. Returns the accepted widget count.
+int layoutStoreWidgets(const WidgetDef *defs, int count);
+
 // ui.cpp: build the document from the classic layout's visible elements at
 // their current footprints, persist it, and report whether a frame could be
 // derived (needs measured sizes, so it is called from the draw pass).
@@ -922,7 +927,12 @@ void drawStopwatchIcon(int x, int y, uint16_t color);
 void drawSatelliteIcon(int x, int y, uint16_t color);
 void drawLocationIcon(int x, int y, uint16_t color);
 void drawBleIcon(int x, int y, uint16_t color, bool filled = false);
-void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW = 0);
+// Badge box at BIG_CENTER + (offsetX, offsetY). `bg` is the erase colour
+// (widget cells pass their own background instead of screen black) and
+// `debugBox` gates the debug-bounds outline so the widget pass can record the
+// footprint itself and skip drawing one.
+void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW = 0,
+               uint16_t bg = TFT_BLACK, bool debugBox = true);
 
 inline int applyAlign(int anchorX, int elementW, int align) {
   if (align == ALIGN_LEFT) return anchorX;

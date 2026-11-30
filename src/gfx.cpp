@@ -709,7 +709,8 @@ void drawBleIcon(int x, int y, uint16_t color, bool filled) {
   }
 }
 
-void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW) {
+void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW,
+               uint16_t bg, bool debugBox) {
   int16_t tx1, ty1;
   uint16_t w, h;
   display.getTextBounds(text, 0, 0, &tx1, &ty1, &w, &h);
@@ -719,9 +720,10 @@ void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int f
   int y = (BIG_CENTER_Y + offsetY) - (badgeH / 2);
   // The erase covers the widest badge this element can show, drawn in the same
   // transaction as the badge so it never flashes.
-  display.fillRect(x - 3, y - 3, badgeW + 6, badgeH + 6, TFT_BLACK);
+  display.fillRect(x - 3, y - 3, badgeW + 6, badgeH + 6, bg);
   drawAARoundRect(display, x, y, badgeW, badgeH, 4, color);
-  drawDebugBox(display, x - 3, y - 3, badgeW + 6, badgeH + 6);
+  if (debugBox)
+    drawDebugBox(display, x - 3, y - 3, badgeW + 6, badgeH + 6);
   display.setTextColor(color);
   // tx1/ty1 come from advance-based bounds (issue #44): tx1 is 0 by contract,
   // ty1 is -baseline and is what actually centres the text vertically.

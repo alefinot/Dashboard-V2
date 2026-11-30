@@ -650,6 +650,13 @@ static void weatherCardSize(int &w, int &h) {
 }
 
 void drawWeatherWidget(int wx, int wy, const SensorSnapshot &snap, bool forceDraw);
+// Weather card body at an explicit rect with explicit style (widget mode):
+// classic's drawWeatherWidget is a thin wrapper over this.
+static void drawWeatherWidgetRect(int wx, int wy, int w, int h,
+                                  const SensorSnapshot &snap, uint16_t cardBg,
+                                  uint16_t borderCol, int radius);
+// Widget-mode frame driver (defined after the weather section, end of file).
+static void updateWidgetFrame(const SensorSnapshot &snap);
 
 // Place one stat group (icon + 12px icon-to-text gap + text) on a row: the
 // group moves to the next row first if it would run past the right edge. The
@@ -987,6 +994,27 @@ static bool placeBatCol(const ElemCtx &c) {
 }
 
 // ----------------------------------------------------------------------------
+// Natural footprint recording (widget mode)
+// ----------------------------------------------------------------------------
+// Every element's exact visual bounds are already known at the point the
+// classic pass draws its debug-bounds box, so the same rectangles are recorded
+// for two readers: the starter-layout derivation packs widgets at real sizes,
+// and layout.get reports natural sizes so the app can warn about cells that
+// are too small. Measured even when the debug box itself is off. The widget
+// pass must not record: a cell-clipped size says more about the cell than
+// about the element.
+static int16_t g_elemBox[WELEM_COUNT][4];  // x, y, w, h in panel px
+
+static void noteFootprint(ElemCtx &c, WidgetElem e, int x, int y, int w, int h) {
+  if (c.inWidget) return;
+  g_elemBox[e][0] = (int16_t)x;
+  g_elemBox[e][1] = (int16_t)y;
+  g_elemBox[e][2] = (int16_t)w;
+  g_elemBox[e][3] = (int16_t)h;
+  layoutNoteNatural(e, (uint16_t)w, (uint16_t)h);
+}
+
+// ----------------------------------------------------------------------------
 // Speed unit label ("km/h"): boot/forceDraw pass, exactly as the old inline block.
 // ----------------------------------------------------------------------------
 static void drawElemSpeedUnit(ElemCtx &c) {
@@ -1002,6 +1030,7 @@ static void drawElemSpeedUnit(ElemCtx &c) {
           unitY = BIG_CENTER_Y + c.cy;
       display.setCursor(unitX - (w / 2) - x1, unitY - y1);
       display.print(speedUnitLabel(UNITS_IMPERIAL));
+      noteFootprint(c, WELEM_SPEED_UNIT, unitX - (w / 2) - 2, unitY - 2, w + 4, h + 4);
       if (!c.inWidget) drawDebugBox(display, unitX - (w / 2) - 2, unitY - 2, w + 4, h + 4);
     }
   }
@@ -1022,6 +1051,7 @@ static void drawElemSignature(ElemCtx &c) {
           sigY = BIG_CENTER_Y + c.cy;
       display.setCursor(sigX - (w / 2) - x1, sigY - y1);
       display.print(DASHBOARD_SIGNATURE);
+      noteFootprint(c, WELEM_SIGNATURE, sigX - (w / 2) - 2, sigY - 2, w + 4, h + 4);
       if (!c.inWidget) drawDebugBox(display, sigX - (w / 2) - 2, sigY - 2, w + 4, h + 4);
     }
   }
@@ -1048,19 +1078,27 @@ static void drawElemSpeedSource(ElemCtx &c, const SensorSnapshot &displaySnap) {
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_28px.vlw");
     // Measure the widest of the three source labels once so the badge keeps a
     // constant size no matter which source is active (HAL / GPS / G+H).
-    static int srcBadgeW = 0;
+    static int srcBadgeW = 0, srcBadgeH = 0;
     if (srcBadgeW == 0) {
       const char *labels[3] = {"HAL", "GPS", "G+H"};
       int16_t bx, by;
       uint16_t bw, bh;
       srcBadgeW = 0;
+      int maxBh = 0;
       for (int i = 0; i < 3; i++) {
         display.getTextBounds(labels[i], 0, 0, &bx, &by, &bw, &bh);
         if ((int)bw > srcBadgeW) srcBadgeW = bw;
+        if ((int)bh > maxBh) maxBh = bh;
       }
       srcBadgeW += 16;
+      // drawBadge() pads fixedW+6 x (text h + 8) +6 around the badge: the
+      // recorded footprint mirrors that so derivation sees the same box the
+      // debug overlay draws.
+      srcBadgeH = maxBh + 14;
     }
-    drawBadge(label, c.cx, c.cy, color, srcBadgeW);
+    drawBadge(label, c.cx, c.cy, color, srcBadgeW, c.bg, !c.inWidget);
+    noteFootprint(c, WELEM_SPEED_SOURCE, BIG_CENTER_X + c.cx - (srcBadgeW + 6) / 2,
+                  BIG_CENTER_Y + c.cy - srcBadgeH / 2, srcBadgeW + 6, srcBadgeH);
   }
 }
 
@@ -1105,6 +1143,7 @@ static void drawElemBle(ElemCtx &c) {
       // Linked shows the thickened rune; pairing the plain one.
       drawBleIcon(bleX, bleY, TFT_WHITE, currentBleState == 2);
     }
+    noteFootprint(c, WELEM_BLE, bleX, bleY - 3, 21, 18);
     if (!c.inWidget) drawDebugBox(display, bleX, bleY - 3, 21, 18);
   }
 }
@@ -1114,14 +1153,21 @@ static void drawElemBle(ElemCtx &c) {
 // ----------------------------------------------------------------------------
 static void drawElemClock(ElemCtx &c, const SensorSnapshot &displaySnap) {
   int16_t tx1, ty1;
-  bool timeRowChanged = displaySnap.localHour != lastHour ||
-                        displaySnap.minute != lastMin ||
-                        displaySnap.day != lastDay;
-  if ((c.show || c.show2) &&
-      (timeRowChanged || c.forceDraw)) {
-    lastHour = displaySnap.localHour;
-    lastMin = displaySnap.minute;
-    lastDay = displaySnap.day;
+  // The two halves are gated separately: the widget pass calls this renderer
+  // once per cell (clock alone, date alone), and if the clock's call consumed
+  // lastDay before the date's own call ran, the date would miss its
+  // day-change redraw frame.
+  bool timeChanged = displaySnap.localHour != lastHour ||
+                     displaySnap.minute != lastMin;
+  bool dayChanged = displaySnap.day != lastDay;
+  bool timeDue = c.show && (timeChanged || c.forceDraw);
+  bool dateDue = c.show2 && (dayChanged || c.forceDraw);
+  if (timeDue || dateDue) {
+    if (timeDue) {
+      lastHour = displaySnap.localHour;
+      lastMin = displaySnap.minute;
+    }
+    if (dateDue) lastDay = displaySnap.day;
     componentUpdated = true;
     char hourStr[4] = "--", minStr[4] = "--", dayStr[4] = "--",
          monthStr[4] = "--", yearStr[4] = "--";
@@ -1177,21 +1223,27 @@ static void drawElemClock(ElemCtx &c, const SensorSnapshot &displaySnap) {
     int dateClearOfsY = std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_d) - 4;
     int dateClearH = std::max(std::max((int)-2, (int)digitTY1 + (int)h_h), (int)ty1_sep_d + (int)h_sep_d) - std::min(std::min((int)-18, (int)digitTY1), (int)ty1_sep_d) + 8;
 
-    if (lastTimeStartX >= 0 && lastTimeY >= 0 && lastTimeY != timeY) {
-      display.fillRect(lastTimeStartX - 8, lastTimeY + timeClearOfsY, lastTimeWidth + 16,
-                        timeClearH, c.bg);
+    // Each half's erase-on-move bookkeeping belongs to the half's own call:
+    // a date-only call must not retarget the time's caches (and vice versa).
+    if (c.show) {
+      if (lastTimeStartX >= 0 && lastTimeY >= 0 && lastTimeY != timeY) {
+        display.fillRect(lastTimeStartX - 8, lastTimeY + timeClearOfsY, lastTimeWidth + 16,
+                          timeClearH, c.bg);
+      }
+      lastTimeStartX = timeX;
+      lastTimeWidth = timeW;
+      lastTimeY = timeY;
     }
-    lastTimeStartX = timeX;
-    lastTimeWidth = timeW;
-    lastTimeY = timeY;
 
-    if (lastDateStartX >= 0 && lastDateY >= 0 && lastDateY != dateY) {
-      display.fillRect(lastDateStartX - 8, lastDateY + dateClearOfsY, lastDateWidth + 16,
-                        dateClearH, c.bg);
+    if (c.show2) {
+      if (lastDateStartX >= 0 && lastDateY >= 0 && lastDateY != dateY) {
+        display.fillRect(lastDateStartX - 8, lastDateY + dateClearOfsY, lastDateWidth + 16,
+                          dateClearH, c.bg);
+      }
+      lastDateStartX = dateX;
+      lastDateWidth = dateW;
+      lastDateY = dateY;
     }
-    lastDateStartX = dateX;
-    lastDateWidth = dateW;
-    lastDateY = dateY;
 
     // One cache per two-digit group: a cell is repainted only when the digit in
     // it changes, so a minute tick touches the ones column alone.
@@ -1203,6 +1255,7 @@ static void drawElemClock(ElemCtx &c, const SensorSnapshot &displaySnap) {
       display.loadVLWFont("/Fonts/DS-DIGIT_28px.vlw");
       drawDsPair(display, hourRun, hourStr, tDigitsX, timeY, c.forceDraw);
       drawDsPair(display, minRun, minStr, tMinX, timeY, c.forceDraw);
+      noteFootprint(c, WELEM_CLOCK, timeX - 2, timeY + timeClearOfsY + 2, timeW + 12, timeClearH - 4);
       if (!c.inWidget) drawDebugBox(display, timeX - 2, timeY + timeClearOfsY + 2, timeW + 12, timeClearH - 4);
     }
 
@@ -1222,6 +1275,7 @@ static void drawElemClock(ElemCtx &c, const SensorSnapshot &displaySnap) {
     if (c.show2) {
       drawStaticText(display, sep1Run, dSep1X, dateY, "/", TFT_WHITE, c.forceDraw);
       drawStaticText(display, sep2Run, dSep2X, dateY, "/", TFT_WHITE, c.forceDraw);
+      noteFootprint(c, WELEM_DATE, dateX - 2, dateY + dateClearOfsY + 2, dateW + 4, dateClearH - 4);
       if (!c.inWidget) drawDebugBox(display, dateX - 2, dateY + dateClearOfsY + 2, dateW + 4, dateClearH - 4);
     }
   }
@@ -1341,6 +1395,7 @@ if (!vlw120Ready) {
       lastSpeedUpdate = c.now;
       componentUpdated = true;
     }
+    noteFootprint(c, WELEM_SPEED, boxLeft - 6, speedNumY - 2, w_speed3_max + 12, h_speed_max + 6);
     if (!c.inWidget) drawDebugBox(display, boxLeft - 6, speedNumY - 2, w_speed3_max + 12, h_speed_max + 6);
   }
 }
@@ -1414,6 +1469,7 @@ static void drawElemBarTemp(ElemCtx &c, const SensorSnapshot &displaySnap) {
       drawAACircle(display, numStartX + tempTextW + 5, barY + barH - 10, 2,
                    tempColor);
     }
+    noteFootprint(c, WELEM_BAR_LEFT, barX - 2, barY - 2, barW + 4 + 6 + pad, barH + 4);
     if (!c.inWidget) drawDebugBox(display, barX - 2, barY - 2, barW + 4 + 6 + pad, barH + 4);
   }
 }
@@ -1471,6 +1527,7 @@ static void drawElemBarFuel(ElemCtx &c, const SensorSnapshot &displaySnap) {
     drawTextRun(display, fuelRun, barX - 5, barY + barH, ALIGN_RIGHT, fBuf,
                 fuelColor, -11, 11, c.forceDraw);
     int fuelTxtW = display.textWidth(fBuf);
+    noteFootprint(c, WELEM_BAR_RIGHT, barX - 5 - fuelTxtW - 2, barY - 2, barW + 9 + fuelTxtW, barH + 4);
     if (!c.inWidget) drawDebugBox(display, barX - 5 - fuelTxtW - 2, barY - 2, barW + 9 + fuelTxtW, barH + 4);
   }
 }
@@ -1525,6 +1582,7 @@ static void drawElemSat(ElemCtx &c) {
     drawTextRun(display, satRun, sb_satX + w_sat_max / 2, drawY, ALIGN_CENTER,
                 satStr, TFT_WHITE, by1_s - 1, (int)bh1_s + 2,
                 c.forceDraw || satIconRedraw);
+    noteFootprint(c, WELEM_SAT, sb_satX - 1, sb_satY - 1, w_sat_max + 2, h_sat_max + 2);
     if (!c.inWidget) drawDebugBox(display, sb_satX - 1, sb_satY - 1, w_sat_max + 2, h_sat_max + 2);
   }
 }
@@ -1595,6 +1653,7 @@ static void drawElemTmr(ElemCtx &c) {
     int sRight = sb_tmrX + tmrCells[tmrCellsCount - 1];
     drawStaticText(display, tmrUnitTxt, sRight - 2, sb_tmrY - ds15_refY1, " S",
                    timerColor, c.forceDraw);
+    noteFootprint(c, WELEM_TMR, sb_badgeX - 1, sb_tmrY - 2, sb_tmrTotalW + 2, ((h_badge_max > h_tmr_max) ? h_badge_max : h_tmr_max) + 3);
     if (!c.inWidget) drawDebugBox(display, sb_badgeX - 1, sb_tmrY - 2, sb_tmrTotalW + 2, ((h_badge_max > h_tmr_max) ? h_badge_max : h_tmr_max) + 3);
   }
 }
@@ -1648,6 +1707,7 @@ static void drawElemBat(ElemCtx &c) {
     int iconCY = batY + ds15_refY1 + (h_bat_max / 2);
     drawBatteryIconCached(batIcon, batX, batteryIconTop(iconCY), displayBat,
                           batColor, c.forceDraw);
+    noteFootprint(c, WELEM_BAT, batX, batClearTop, w_bat_max, batClearH);
     if (!c.inWidget) drawDebugBox(display, batX, batClearTop, w_bat_max, batClearH);
   }
 }
@@ -1740,11 +1800,14 @@ static void drawElemInstKml(ElemCtx &c, const SensorSnapshot &displaySnap) {
       display.print(economyUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget) {
       int instTop = instY + std::min((int)ds15_refY1, -18);
       int instBottom = instY + (int)ds15_refY1 + (int)ds15_fontH;
-      if (!c.inWidget) drawDebugBox(display, instNumAreaX - 2, instTop - 2, currentInstWidth + 4,
-                   instBottom - instTop + 4);
+      noteFootprint(c, WELEM_INST_KML, instNumAreaX - 2, instTop - 2, currentInstWidth + 4,
+                    instBottom - instTop + 4);
+      if (SHOW_ELEMENT_BOUNDS)
+        drawDebugBox(display, instNumAreaX - 2, instTop - 2, currentInstWidth + 4,
+                     instBottom - instTop + 4);
     }
   }
 }
@@ -1829,11 +1892,14 @@ static void drawElemAvgKml(ElemCtx &c, const SensorSnapshot &displaySnap) {
       display.print(economyUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget) {
       int avgTop = avgY + std::min((int)ds15_refY1, -18);
       int avgBottom = avgY + (int)ds15_refY1 + (int)ds15_fontH;
-      if (!c.inWidget) drawDebugBox(display, avgNumAreaX - 2, avgTop - 2, currentAvgWidth + 4,
-                   avgBottom - avgTop + 4);
+      noteFootprint(c, WELEM_AVG_KML, avgNumAreaX - 2, avgTop - 2, currentAvgWidth + 4,
+                    avgBottom - avgTop + 4);
+      if (SHOW_ELEMENT_BOUNDS)
+        drawDebugBox(display, avgNumAreaX - 2, avgTop - 2, currentAvgWidth + 4,
+                     avgBottom - avgTop + 4);
     }
   }
 }
@@ -1920,11 +1986,14 @@ static void drawElemAvgSpeed(ElemCtx &c, const SensorSnapshot &displaySnap) {
       display.print(speedUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget) {
       int avgSpdTop = avgSpdY + std::min((int)ds15_refY1, -18);
       int avgSpdBottom = avgSpdY + (int)ds15_refY1 + (int)ds15_fontH;
-      if (!c.inWidget) drawDebugBox(display, avgSpdNumAreaX - 2, avgSpdTop - 2,
-                   currentAvgSpdWidth + 4, avgSpdBottom - avgSpdTop + 4);
+      noteFootprint(c, WELEM_AVG_SPEED, avgSpdNumAreaX - 2, avgSpdTop - 2,
+                    currentAvgSpdWidth + 4, avgSpdBottom - avgSpdTop + 4);
+      if (SHOW_ELEMENT_BOUNDS)
+        drawDebugBox(display, avgSpdNumAreaX - 2, avgSpdTop - 2,
+                     currentAvgSpdWidth + 4, avgSpdBottom - avgSpdTop + 4);
     }
   }
 }
@@ -2022,11 +2091,14 @@ static void drawElemMaxSpeed(ElemCtx &c, const SensorSnapshot &displaySnap) {
       display.print(speedUnitLabel(UNITS_IMPERIAL));
     }
 
-    if (!c.inWidget && SHOW_ELEMENT_BOUNDS) {
+    if (!c.inWidget) {
       int maxSpdTop = maxSpdY + std::min((int)ds15_refY1, -18);
       int maxSpdBottom = maxSpdY + (int)ds15_refY1 + (int)ds15_fontH;
-      if (!c.inWidget) drawDebugBox(display, maxSpdNumAreaX - 2, maxSpdTop - 2,
-                   currentMaxSpdWidth + 4, maxSpdBottom - maxSpdTop + 4);
+      noteFootprint(c, WELEM_MAX_SPEED, maxSpdNumAreaX - 2, maxSpdTop - 2,
+                    currentMaxSpdWidth + 4, maxSpdBottom - maxSpdTop + 4);
+      if (SHOW_ELEMENT_BOUNDS)
+        drawDebugBox(display, maxSpdNumAreaX - 2, maxSpdTop - 2,
+                     currentMaxSpdWidth + 4, maxSpdBottom - maxSpdTop + 4);
     }
   }
 }
@@ -2092,8 +2164,10 @@ static void drawElemFuelLtrs(ElemCtx &c, const SensorSnapshot &displaySnap) {
     drawStaticText(display, fuelUnitTxt, unitX, fuelY - 1,
                    fuelUnitLabel(UNITS_IMPERIAL), TFT_CYAN, c.forceDraw);
 
+    noteFootprint(c, WELEM_FUEL_LTRS, fuelNumAreaX - 2, fuelY + (int)ds15_refY1 - 2, totalW + 4,
+                  (int)ds15_fontH + 4);
     if (!c.inWidget && SHOW_ELEMENT_BOUNDS)
-      if (!c.inWidget) drawDebugBox(display, fuelNumAreaX - 2, fuelY + (int)ds15_refY1 - 2, totalW + 4,
+      drawDebugBox(display, fuelNumAreaX - 2, fuelY + (int)ds15_refY1 - 2, totalW + 4,
                    (int)ds15_fontH + 4);
   }
 }
@@ -2162,14 +2236,15 @@ static void drawElemOdo(ElemCtx &c, const SensorSnapshot &displaySnap) {
     drawStaticText(display, odoUnitTxt, odoUnitX, odoY,
                    odoUnitLabel(UNITS_IMPERIAL), TFT_WHITE,
                    c.forceDraw || weatherPaintedFrame);
+    noteFootprint(c, WELEM_ODO, odoCellX - 2, odoClearY, odoClearW, h_odo_max + 4);
     if (!c.inWidget) drawDebugBox(display, odoCellX - 2, odoClearY, odoClearW, h_odo_max + 4);
   }
 }
 
-void updateBigDisplay(const SensorSnapshot &snap) {
-  // (frame statics hoisted to file scope above: the widget
-  // renderers share the caches with this classic pass)
-  // Startup ramp: smoothly scale display values from 0 to actual over ~3s
+// Startup ramp: smoothly scale display values from 0 to actual over ~3s.
+// Shared by the classic frame and the widget frame, so switching modes
+// mid-ramp cannot make the values jump.
+static SensorSnapshot rampedSnapshot(const SensorSnapshot &snap) {
   SensorSnapshot displaySnap = snap;
   unsigned long rampElapsed = millis() - g_startupTime;
   if (rampElapsed < STARTUP_RAMP_DURATION_MS) {
@@ -2185,14 +2260,20 @@ void updateBigDisplay(const SensorSnapshot &snap) {
     displaySnap.averageKml *= rampFactor;
     displaySnap.averageSpeed *= rampFactor;
   }
-  display.startWrite();
+  return displaySnap;
+}
 
-  // Diagnostics: per-phase frame timing, logged only when the frame exceeds
-  // the 60 FPS budget (33ms). Breakdown points at the guilty component.
-  g_tFrame0 = millis();
-  unsigned long tAfterSpeed = g_tFrame0, tAfterOdo = g_tFrame0, tAfterWeather = g_tFrame0;
-  unsigned long tClockMs = 0;
-  unsigned long tAfterSb = g_tFrame0, tAfterMid = g_tFrame0;
+void updateBigDisplay(const SensorSnapshot &snap) {
+  // Widget mode replaces the classic dashboard with the stored document.
+  // Mode on with nothing stored keeps drawing classic frames and derives a
+  // starter layout at the end of this pass (the renderers record their
+  // footprints while drawing); layout.reset returns here via layoutErase().
+  const bool widgetActive = ENABLE_WIDGET_MODE && layoutStored();
+  static bool wasWidgetMode = false;
+  if (widgetActive != wasWidgetMode) {
+    wasWidgetMode = widgetActive;
+    forceFullRedraw = true;  // wipe whatever the other mode left on panel
+  }
 
   // Detect a units-system toggle (metric <-> imperial). On change, force a
   // full redraw so every unit label (KM/H, KM/L, MI, GAL, deg F) and the
@@ -2215,6 +2296,23 @@ void updateBigDisplay(const SensorSnapshot &snap) {
     lastTripResetNotice = tripResetNoticeMs;
     forceFullRedraw = true;
   }
+
+  if (widgetActive) {
+    updateWidgetFrame(snap);
+    return;
+  }
+
+  // (frame statics hoisted to file scope above: the widget
+  // renderers share the caches with this classic pass)
+  SensorSnapshot displaySnap = rampedSnapshot(snap);
+  display.startWrite();
+
+  // Diagnostics: per-phase frame timing, logged only when the frame exceeds
+  // the 60 FPS budget (33ms). Breakdown points at the guilty component.
+  g_tFrame0 = millis();
+  unsigned long tAfterSpeed = g_tFrame0, tAfterOdo = g_tFrame0, tAfterWeather = g_tFrame0;
+  unsigned long tClockMs = 0;
+  unsigned long tAfterSb = g_tFrame0, tAfterMid = g_tFrame0;
 
   bool forceDraw =
       firstRun || forceFullRedraw;
@@ -2480,6 +2578,11 @@ void updateBigDisplay(const SensorSnapshot &snap) {
   tAfterOdo = millis();
 
   finishFrame();
+
+  // First widget-mode frames: the mode is on and no document exists, and this
+  // pass has just recorded every visible element's footprint - derive the
+  // starter layout from them and persist it. The next frame draws widgets.
+  if (ENABLE_WIDGET_MODE && !layoutStored()) layoutDeriveFromClassic();
 }
 
 // ----------------------------------------------------------------------------
@@ -2597,15 +2700,16 @@ void drawWeatherIcon(int cx, int cy, int size, int weatherCode, bool isNight) {
   }
 }
 
-void drawWeatherWidget(int wx, int wy, const SensorSnapshot &snap, bool forceDraw) {
-  int w, h;
-  weatherCardSize(w, h);
-  
-  uint16_t cardBg = display.color565(15, 15, 15);
-  uint16_t borderCol = display.color565(45, 45, 45);
-  
-  fillAARoundRect(display, wx, wy, w, h, 4, cardBg);
-  drawAARoundRect(display, wx, wy, w, h, 4, borderCol);
+// The weather card body at an explicit rect with explicit style. The classic
+// call below wraps this with the CFG-derived anchor/size and the stock
+// weather-card colors; the widget pass calls it directly with the widget's
+// own rect and colors. The card paints itself whole (chrome included), so
+// callers only gate on content/position/geometry changes.
+static void drawWeatherWidgetRect(int wx, int wy, int w, int h,
+                                  const SensorSnapshot &snap, uint16_t cardBg,
+                                  uint16_t borderCol, int radius) {
+  fillAARoundRect(display, wx, wy, w, h, radius, cardBg);
+  drawAARoundRect(display, wx, wy, w, h, radius, borderCol);
   
   if (!g_weatherData.valid) {
     display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
@@ -2813,4 +2917,494 @@ void drawWeatherWidget(int wx, int wy, const SensorSnapshot &snap, bool forceDra
     display.setCursor(iconX4 + 12, rowBaseY[rowSun]);
     display.print(sunsetStr);
   }
+}
+
+// ============================================================================
+// Widget mode (Phase 3): classic weather wrapper, frame driver, derivation
+// ============================================================================
+
+// Height of the widget title band: Conthrax-16 plus a little air.
+static constexpr int WIDGET_TITLE_H = 18;
+
+// "#rrggbb" or "#rgb" -> 565. Anything malformed reads back TFT_BLACK so a
+// typo from the app can never throw the whole frame off; layout.cpp already
+// validates the shape, this only decodes it.
+static uint16_t parseHex565(const char *s) {
+  auto nib = [](char ch) -> int {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+  };
+  if (!s || s[0] != '#') return TFT_BLACK;
+  const size_t len = strlen(s + 1);
+  int parts[3] = {0, 0, 0};
+  if (len == 6) {
+    for (int i = 0; i < 3; i++) {
+      const int hi = nib(s[1 + 2 * i]), lo = nib(s[2 + 2 * i]);
+      if (hi < 0 || lo < 0) return TFT_BLACK;
+      parts[i] = hi * 16 + lo;
+    }
+  } else if (len == 3) {
+    for (int i = 0; i < 3; i++) {
+      const int v = nib(s[1 + i]);
+      if (v < 0) return TFT_BLACK;
+      parts[i] = v * 17;
+    }
+  } else {
+    return TFT_BLACK;
+  }
+  return display.color565((uint8_t)parts[0], (uint8_t)parts[1], (uint8_t)parts[2]);
+}
+
+// The classic visibility flag behind each element id (starter-layout
+// membership: widgets start out holding exactly what classic shows).
+static bool classicElemVisible(int e) {
+  switch (e) {
+    case WELEM_SPEED:        return SHOW_ELEMENT_SPEED;
+    case WELEM_SPEED_UNIT:   return SHOW_ELEMENT_SPEED_UNIT;
+    case WELEM_SPEED_SOURCE: return SHOW_ELEMENT_SPEED_SOURCE;
+    case WELEM_CLOCK:        return SHOW_ELEMENT_TIME;
+    case WELEM_DATE:         return SHOW_ELEMENT_DATE;
+    case WELEM_ODO:          return SHOW_ELEMENT_ODO;
+    case WELEM_SAT:          return SHOW_ELEMENT_SAT;
+    case WELEM_TMR:          return SHOW_ELEMENT_TMR;
+    case WELEM_BAT:          return SHOW_ELEMENT_BAT;
+    case WELEM_AVG_SPEED:    return SHOW_ELEMENT_AVG_SPEED;
+    case WELEM_MAX_SPEED:    return SHOW_ELEMENT_MAX_SPEED;
+    case WELEM_AVG_KML:      return SHOW_ELEMENT_AVG_KML;
+    case WELEM_INST_KML:     return SHOW_ELEMENT_INST_KML;
+    case WELEM_FUEL_LTRS:    return SHOW_ELEMENT_FUEL_LTRS;
+    case WELEM_SIGNATURE:    return SHOW_ELEMENT_SIGNATURE;
+    case WELEM_BLE:          return SHOW_ELEMENT_BLE;
+    case WELEM_BAR_LEFT:     return SHOW_ELEMENT_SIDEBAR_TEMP;
+    case WELEM_BAR_RIGHT:    return SHOW_ELEMENT_SIDEBAR_FUEL;
+    default:                 return false;
+  }
+}
+
+// Weather card repaint test, mirroring the classic pass's field-by-field
+// gate. Position and forceDraw stay with each caller: the classic pass's own
+// cache belongs to a pass that is not running while widgets are up.
+static bool weatherContentChanged(const SensorSnapshot &snap) {
+  static float lastTemp = -999.0f;
+  static int lastHum = -1, lastCode = -1;
+  static char lastSunset[8] = "", lastSunrise[8] = "", lastCity[48] = "";
+  static bool lastNight = false;
+  const bool night = weatherIsNight(snap);
+  const bool changed = lastTemp != g_weatherData.temperature ||
+                       lastHum != g_weatherData.humidity ||
+                       lastCode != g_weatherData.weatherCode ||
+                       strcmp(g_weatherData.sunsetTime, lastSunset) != 0 ||
+                       strcmp(g_weatherData.sunriseTime, lastSunrise) != 0 ||
+                       strcmp(g_weatherData.cityName, lastCity) != 0 ||
+                       night != lastNight;
+  if (changed) {
+    lastTemp = g_weatherData.temperature;
+    lastHum = g_weatherData.humidity;
+    lastCode = g_weatherData.weatherCode;
+    copyWeatherText(lastSunset, sizeof(lastSunset), g_weatherData.sunsetTime);
+    copyWeatherText(lastSunrise, sizeof(lastSunrise), g_weatherData.sunriseTime);
+    strncpy(lastCity, g_weatherData.cityName, sizeof(lastCity) - 1);
+    lastCity[sizeof(lastCity) - 1] = 0;
+    lastNight = night;
+  }
+  return changed;
+}
+
+// The classic weather card: same body, CFG-sized at the stock anchor with the
+// stock weather-card colors. The call-site gate in the classic pass decides
+// *when*; the card paints whole (chrome included) either way.
+void drawWeatherWidget(int wx, int wy, const SensorSnapshot &snap, bool forceDraw) {
+  (void)forceDraw;  // every caller gates already; the body has no partial mode
+  int w, h;
+  weatherCardSize(w, h);
+  drawWeatherWidgetRect(wx, wy, w, h, snap, display.color565(15, 15, 15),
+                        display.color565(45, 45, 45), 4);
+}
+
+// ----------------------------------------------------------------------------
+// The widget-mode frame driver.
+//
+// Every stored widget gets its chrome (fill + AA border, optional title band),
+// then its panel elements run through the same renderers as the classic pass
+// with ctx.inWidget set: exact look, clipped to their cell. Weather widgets
+// call the rect variant of the classic card with their own rect and colors.
+// All drawing goes straight to the panel - the speed sprite stays the classic
+// pass's own overlay (its renderers fall back to direct drawing cell by cell).
+// ----------------------------------------------------------------------------
+static void updateWidgetFrame(const SensorSnapshot &snap) {
+  SensorSnapshot displaySnap = rampedSnapshot(snap);
+  display.startWrite();
+  g_tFrame0 = millis();
+
+  static uint32_t lastGen = 0;
+  const uint32_t gen = layoutGeneration();
+  const bool forceDraw = firstRun || forceFullRedraw || gen != lastGen;
+  lastGen = gen;
+  const bool layoutReset = forceFullRedraw;
+  firstRun = false;  // the widget pass owns its own first frame
+  if (forceFullRedraw) {
+    display.fillScreen(TFT_BLACK);
+    forceFullRedraw = false;
+  }
+
+  const int count = layoutWidgetCount();
+  if (count <= 0) {  // layout.reset wiped the document behind our back
+    display.endWrite();
+    return;          // widgetActive() turns false: classic + re-derive next frame
+  }
+
+  const unsigned long now = millis();
+  updateSidebarEase(displaySnap, now, forceDraw);
+  updateBottomRowState(displaySnap);
+  measureBottomRow(layoutReset);
+
+  for (int wi = 0; wi < count; wi++) {
+    const WidgetDef *wd = layoutWidgetAt(wi);
+    if (!wd) continue;
+    const WidgetDef &w = *wd;
+    const uint16_t bgCol = parseHex565(w.bg);
+    const uint16_t borderCol = parseHex565(w.border);
+    const bool hasTitle = w.title[0] != '\0';
+    const int titleH = hasTitle ? WIDGET_TITLE_H : 0;
+
+    if (w.kind == WK_WEATHER) {
+      // The card paints its own chrome at the widget rect with the widget
+      // colors; its repaint test mirrors the classic pass's gate.
+      static int s_lastWx = -999, s_lastWy = -999;
+      if (forceDraw || s_lastWx != w.x || s_lastWy != w.y ||
+          weatherContentChanged(displaySnap)) {
+        drawWeatherWidgetRect(w.x, w.y, w.w, w.h, displaySnap, bgCol, borderCol,
+                              w.radius);
+        s_lastWx = w.x;
+        s_lastWy = w.y;
+        weatherPaintedFrame = true;
+      }
+      continue;
+    }
+
+    // Panel chrome + title band: repainted only when the frame wiped
+    // (boot / units / trip reset / new document). Elements erase with the
+    // same bg and never reach the frame, so the chrome survives the frames
+    // in between untouched.
+    if (forceDraw) {
+      fillAARoundRect(display, w.x, w.y, w.w, w.h, w.radius, bgCol);
+      if (w.border[0])
+        drawAARoundRect(display, w.x, w.y, w.w, w.h, w.radius, borderCol);
+      if (hasTitle) {
+        display.loadVLWFont("/Fonts/Conthrax_SemiBold_16px.vlw");
+        display.setTextDatum(MC_DATUM);
+        display.setTextColor(parseHex565(w.titleColor), bgCol);
+        display.drawCentreString(w.title, w.x + w.w / 2, w.y + titleH / 2, 1);
+      }
+    }
+
+    // Uniform cell grid. The title band replaces the top pad (it is always
+    // taller than any legal pad), so cells never slide under the title.
+    const int bodyX = w.x + w.pad;
+    const int bodyY = w.y + titleH;
+    const int bodyW = w.w - 2 * (int)w.pad;
+    const int bodyH = w.h - titleH - (int)w.pad;
+    const int rows = constrain((int)w.rows, 1, 6);
+    const int cols = constrain((int)w.cols, 1, 6);
+    const int gap = w.gap;
+    const int cw = (bodyW - (cols - 1) * gap) / cols;
+    const int ch = (bodyH - (rows - 1) * gap) / rows;
+    if (cw < 8 || ch < 8) continue;  // degenerate rect: chrome only
+
+    int owner[6 * 6];
+    for (int i = 0; i < rows * cols; i++) owner[i] = -1;
+
+    for (int k = 0; k < (int)w.itemCount; k++) {
+      const WidgetItem *it = &w.items[k];
+      const int es = it->elem;
+      if (es < 0 || es >= WELEM_COUNT) continue;
+      const int cs = constrain((int)it->colSpan, 1, 3);
+      const int rs = constrain((int)it->rowSpan, 1, 3);
+
+      // Row-major scan for the first free block: items earlier in the array
+      // claim cells first, so reordering a widget's element list in the app
+      // visibly reorders the screen.
+      int r0 = -1, c0 = -1;
+      for (int r = 0; r + rs <= rows && r0 < 0; r++) {
+        for (int c = 0; c + cs <= cols; c++) {
+          bool free = true;
+          for (int rr = r; rr < r + rs && free; rr++)
+            for (int cc = c; cc < c + cs; cc++)
+              if (owner[rr * cols + cc] != -1) { free = false; break; }
+          if (free) { r0 = r; c0 = c; break; }
+        }
+      }
+      if (r0 < 0) continue;  // grid full: extra items stay hidden by design
+      for (int rr = r0; rr < r0 + rs; rr++)
+        for (int cc = c0; cc < c0 + cs; cc++) owner[rr * cols + cc] = k;
+
+      const int ex = bodyX + c0 * (cw + gap);
+      const int ey = bodyY + r0 * (ch + gap);
+      const int ew = cs * cw + (cs - 1) * gap;
+      const int eh = rs * ch + (rs - 1) * gap;
+
+      ElemCtx c = {};
+      c.now = now;
+      c.forceDraw = forceDraw;
+      c.layoutReset = layoutReset;
+      c.inWidget = true;
+      c.bg = bgCol;
+      c.align = ALIGN_CENTER;
+      c.show = true;
+      c.show2 = true;
+      // BIG-style bodies anchor on BIG_CENTER_X/Y + cx, so handing them the
+      // cell centre minus the big-display centre keeps them centred.
+      c.cx = (ex + ew / 2) - BIG_CENTER_X;
+      c.cy = (ey + eh / 2) - BIG_CENTER_Y;
+      c.cx2 = c.cx;
+      c.cy2 = c.cy;
+
+      display.setClipRect(ex, ey, ew, eh);
+      switch (es) {
+        case WELEM_SPEED:        drawElemSpeed(c, (int)displaySnap.currentSpeed); break;
+        case WELEM_SPEED_UNIT:   drawElemSpeedUnit(c); break;
+        case WELEM_SPEED_SOURCE: drawElemSpeedSource(c, displaySnap); break;
+        case WELEM_CLOCK:        c.show2 = false; drawElemClock(c, displaySnap); break;
+        case WELEM_DATE:         c.show = false;  drawElemClock(c, displaySnap); break;
+        case WELEM_ODO:          drawElemOdo(c, displaySnap); break;
+        case WELEM_SAT:          drawElemSat(c); break;
+        case WELEM_TMR:          drawElemTmr(c); break;
+        case WELEM_BAT:          drawElemBat(c); break;
+        case WELEM_AVG_SPEED:    drawElemAvgSpeed(c, displaySnap); break;
+        case WELEM_MAX_SPEED:    drawElemMaxSpeed(c, displaySnap); break;
+        case WELEM_AVG_KML:      drawElemAvgKml(c, displaySnap); break;
+        case WELEM_INST_KML:     drawElemInstKml(c, displaySnap); break;
+        case WELEM_FUEL_LTRS:    drawElemFuelLtrs(c, displaySnap); break;
+        case WELEM_SIGNATURE:    drawElemSignature(c); break;
+        case WELEM_BLE:          drawElemBle(c); break;
+        case WELEM_BAR_LEFT:
+          // Bars anchor top-left (classic feeds them SIDEBAR_*), so centre the
+          // bar rect itself in the cell.
+          c.cx = ex + (ew - SIDEBAR_LEFT_BAR_WIDTH) / 2;
+          c.cy = ey + (eh - SIDEBAR_LEFT_BAR_HEIGHT) / 2;
+          drawElemBarTemp(c, displaySnap);
+          break;
+        case WELEM_BAR_RIGHT:
+          c.cx = ex + (ew - SIDEBAR_RIGHT_BAR_WIDTH) / 2;
+          c.cy = ey + (eh - SIDEBAR_RIGHT_BAR_HEIGHT) / 2;
+          drawElemBarFuel(c, displaySnap);
+          break;
+        default: break;  // no widget element renders here yet
+      }
+      display.clearClipRect();
+    }
+  }
+
+  display.endWrite();
+  const unsigned long tFrameEnd = millis();
+  // Widget frames run 35-43 ms at 60 fps by nature (bench, v2.1.5), so an
+  // unthrottled >33 ms log floods the serial line. One report per 5 s, with
+  // how many frames were slow in the window.
+  if (tFrameEnd - g_tFrame0 > 33) {
+    static unsigned long s_lastSlowLog = 0;
+    static unsigned s_slowRuns = 0;
+    s_slowRuns++;
+    if (tFrameEnd - s_lastSlowLog >= 5000) {
+      logPrintf("SLOW WIDGET FRAME %lums x%u/5s: heap=%lu maxAlloc=%lu sp=%d\n",
+                (unsigned long)(tFrameEnd - g_tFrame0), s_slowRuns,
+                (unsigned long)ESP.getFreeHeap(),
+                (unsigned long)ESP.getMaxAllocHeap(),
+                (int)speedSpriteValid());
+      s_lastSlowLog = tFrameEnd;
+      s_slowRuns = 0;
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Starter layout ("Use current classic layout").
+//
+// The first frames after ENABLE_WIDGET_MODE flips on - and after every
+// layout.reset - draw the classic screen so the renderers record their real
+// footprints into g_elemBox; this turns those footprints into a document and
+// commits it through layoutStoreWidgets(), so the very next frame is already
+// widgets. layout.set from the app always wins over anything derived here.
+//
+// More visible elements than widgets: repeatedly merge the two nearest
+// clusters (union rect, nearest centroids first) until the count fits. A
+// merged widget gets the smallest square-ish grid that holds all its members,
+// so nothing disappears - the owner regroups in the app's editor afterwards.
+// The weather card is one cluster that becomes one weather widget; whatever
+// it overlapped on the classic screen was hidden behind the opaque card
+// anyway, so an element under it is dropped rather than faked into place.
+// ----------------------------------------------------------------------------
+bool layoutDeriveFromClassic(void) {
+  struct Cluster {
+    int x0, y0, x1, y1;
+    uint32_t elemMask;
+    bool isWeather;
+  };
+  Cluster cl[WELEM_COUNT + 1];
+  int n = 0;
+
+  for (int e = 0; e < WELEM_COUNT; e++) {
+    if (!classicElemVisible(e)) continue;
+    if (g_elemBox[e][2] < 4 || g_elemBox[e][3] < 4) continue;  // never drawn yet
+    cl[n].x0 = g_elemBox[e][0];
+    cl[n].y0 = g_elemBox[e][1];
+    cl[n].x1 = g_elemBox[e][0] + g_elemBox[e][2];
+    cl[n].y1 = g_elemBox[e][1] + g_elemBox[e][3];
+    cl[n].elemMask = 1UL << e;
+    cl[n].isWeather = false;
+    n++;
+  }
+  int weatherIdx = -1;
+  if (SHOW_ELEMENT_WEATHER) {
+    int cwSz, chSz;
+    weatherCardSize(cwSz, chSz);
+    const int wx = BIG_CENTER_X + OFFSET_WEATHER_X - cwSz / 2;
+    const int wy = BIG_CENTER_Y + OFFSET_WEATHER_Y - chSz / 2;
+    weatherIdx = n;
+    cl[n].x0 = wx;
+    cl[n].y0 = wy;
+    cl[n].x1 = wx + cwSz;
+    cl[n].y1 = wy + chSz;
+    cl[n].elemMask = 0;
+    cl[n].isWeather = true;
+    n++;
+  }
+  if (n == 0) return false;  // classic shows nothing: stay classic, retry next frame
+
+  // Snap every rect onto the 4 px grid (floor origin, ceil far edge), clamp
+  // it inside the panel and grow it to a usable minimum. Doing this before
+  // any merging keeps every later rect grid-exact by construction.
+  for (int i = 0; i < n; i++) {
+    int &x0 = cl[i].x0, &y0 = cl[i].y0, &x1 = cl[i].x1, &y1 = cl[i].y1;
+    x0 = max(0, min(x0, DISPLAY_WIDTH - 8));
+    y0 = max(0, min(y0, DISPLAY_HEIGHT - 8));
+    x1 = max(x0 + 8, min(max(x1, x0 + 8), DISPLAY_WIDTH));
+    y1 = max(y0 + 8, min(max(y1, y0 + 8), DISPLAY_HEIGHT));
+    x0 = (x0 / WIDGET_SNAP) * WIDGET_SNAP;
+    y0 = (y0 / WIDGET_SNAP) * WIDGET_SNAP;
+    x1 = ((x1 + WIDGET_SNAP - 1) / WIDGET_SNAP) * WIDGET_SNAP;
+    y1 = ((y1 + WIDGET_SNAP - 1) / WIDGET_SNAP) * WIDGET_SNAP;
+    if (x1 - x0 < 24) x1 = min(DISPLAY_WIDTH, x0 + 24);
+    if (y1 - y0 < 24) y1 = min(DISPLAY_HEIGHT, y0 + 24);
+  }
+
+  auto overlaps = [](const Cluster &a, const Cluster &b) {
+    return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  };
+  auto dropAt = [&](int idx) {
+    for (int i = idx; i + 1 < n; i++) cl[i] = cl[i + 1];
+    n--;
+    if (weatherIdx == idx) weatherIdx = -1;
+    else if (weatherIdx > idx) weatherIdx--;
+  };
+
+  // Weather wins: an element rect under the (opaque) classic card was not
+  // visible on the classic screen either, so it has no footprint to inherit.
+  if (weatherIdx >= 0) {
+    for (int i = n - 1; i >= 0; i--)
+      if (i != weatherIdx && overlaps(cl[i], cl[weatherIdx])) dropAt(i);
+  }
+
+  // Too many clusters: merge the nearest non-weather pair (squared centroid
+  // distance, rects' corners doubled to stay integral) until the total -
+  // weather counts too - fits WIDGET_MAX. A merged union that ends up under
+  // the weather card goes with the same rule as above.
+  int target = WIDGET_MAX - (weatherIdx >= 0 ? 1 : 0);
+  while (n - (weatherIdx >= 0 ? 1 : 0) > target && n > 1) {
+    int bi = -1, bj = -1;
+    long best = 0x7fffffffL;
+    for (int i = 0; i < n; i++) {
+      if (cl[i].isWeather) continue;
+      for (int j = i + 1; j < n; j++) {
+        if (cl[j].isWeather) continue;
+        const long ax = cl[i].x0 + cl[i].x1, ay = cl[i].y0 + cl[i].y1;
+        const long bx = cl[j].x0 + cl[j].x1, by = cl[j].y0 + cl[j].y1;
+        const long dx = ax - bx, dy = ay - by;
+        const long d = dx * dx + dy * dy;
+        if (d < best) { best = d; bi = i; bj = j; }
+      }
+    }
+    if (bi < 0) break;  // only weather left
+    cl[bi].x0 = min(cl[bi].x0, cl[bj].x0);
+    cl[bi].y0 = min(cl[bi].y0, cl[bj].y0);
+    cl[bi].x1 = max(cl[bi].x1, cl[bj].x1);
+    cl[bi].y1 = max(cl[bi].y1, cl[bj].y1);
+    cl[bi].elemMask |= cl[bj].elemMask;
+    dropAt(bj);
+    if (weatherIdx >= 0 && overlaps(cl[bi], cl[weatherIdx])) dropAt(bi);
+  }
+
+  // Guarantee the accepted-document invariant (no overlapping widgets): any
+  // two rects that still touch merge into one union.
+  bool mergedAny = true;
+  while (mergedAny) {
+    mergedAny = false;
+    for (int i = 0; i < n && !mergedAny; i++) {
+      for (int j = i + 1; j < n; j++) {
+        if (cl[i].isWeather && cl[j].isWeather) continue;  // unreachable: one weather
+        if (cl[i].isWeather || cl[j].isWeather) continue;  // already resolved
+        if (overlaps(cl[i], cl[j])) {
+          cl[i].x0 = min(cl[i].x0, cl[j].x0);
+          cl[i].y0 = min(cl[i].y0, cl[j].y0);
+          cl[i].x1 = max(cl[i].x1, cl[j].x1);
+          cl[i].y1 = max(cl[i].y1, cl[j].y1);
+          cl[i].elemMask |= cl[j].elemMask;
+          dropAt(j);
+          mergedAny = true;
+          break;
+        }
+      }
+    }
+  }
+
+  // Pack clusters into widget definitions.
+  WidgetDef ws[WIDGET_MAX];
+  int wc = 0;
+  for (int i = 0; i < n && wc < WIDGET_MAX; i++) {
+    WidgetDef &d = ws[wc];
+    memset(&d, 0, sizeof(d));
+    d.x = (int16_t)cl[i].x0;
+    d.y = (int16_t)cl[i].y0;
+    d.w = (int16_t)(cl[i].x1 - cl[i].x0);
+    d.h = (int16_t)(cl[i].y1 - cl[i].y0);
+    d.kind = cl[i].isWeather ? WK_WEATHER : WK_PANEL;
+    strcpy(d.bg, "#0F0F0F");
+    strcpy(d.border, "#454545");
+    strcpy(d.titleColor, "#E8E8E8");
+    d.radius = 4;
+    d.gap = 4;
+    d.pad = 4;
+
+    int members = 0;
+    for (int e = 0; e < WELEM_COUNT; e++)
+      if (cl[i].elemMask & (1UL << e)) members++;
+    // Smallest square-ish grid that holds every member: a merged widget may
+    // look busy, but nothing got dropped to fit the widget count.
+    int gcols = 1;
+    while (gcols * gcols < members) gcols++;
+    if (gcols > 6) gcols = 6;
+    int grows = (members + gcols - 1) / gcols;
+    if (grows < 1) grows = 1;
+    if (grows > 6) grows = 6;
+    d.rows = (uint8_t)grows;
+    d.cols = (uint8_t)gcols;
+
+    int k = 0;
+    for (int e = 0; e < WELEM_COUNT && k < WIDGET_MAX_ITEMS; e++) {
+      if (!(cl[i].elemMask & (1UL << e))) continue;
+      d.items[k].elem = (uint8_t)e;
+      d.items[k].colSpan = 1;
+      d.items[k].rowSpan = 1;
+      k++;
+    }
+    d.itemCount = (uint8_t)k;
+    wc++;
+  }
+
+  if (wc == 0) return false;
+  const int accepted = layoutStoreWidgets(ws, wc);
+  logPrintf("widget mode: derived starter layout, %d widget(s), accepted %d\n",
+            wc, accepted);
+  return accepted >= 0;
 }

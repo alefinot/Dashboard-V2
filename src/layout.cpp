@@ -371,6 +371,67 @@ void layoutErase() {
   logPrintf("Layout: cleared - widget mode will re-derive from the classic layout\n");
 }
 
+int layoutStoreWidgets(const WidgetDef *defs, int count) {
+  if (count < 0) count = 0;
+  if (count > WIDGET_MAX) count = WIDGET_MAX;
+
+  // The trusted-input rules are the sanitizer's, applied to RAM: snap and
+  // clamp the bounds, no overlaps, each element once, one weather widget.
+  WidgetDef tmp[WIDGET_MAX];
+  int n = 0;
+  uint32_t usedElems = 0;
+  bool weatherTaken = false;
+  for (int i = 0; i < count; i++) {
+    WidgetDef d = defs[i];
+    int x = clampi(snap4(d.x), 0, DISPLAY_WIDTH - 16);
+    int y = clampi(snap4(d.y), 0, DISPLAY_HEIGHT - 16);
+    int w = max(16, snap4(d.w));
+    int h = max(16, snap4(d.h));
+    if (x + w > DISPLAY_WIDTH) w = snap4(DISPLAY_WIDTH - x);
+    if (y + h > DISPLAY_HEIGHT) h = snap4(DISPLAY_HEIGHT - y);
+    if (w < 16 || h < 16) continue;
+    if (overlapsAny(tmp, n, x, y, w, h)) continue;
+    if (d.kind == WK_WEATHER) {
+      if (weatherTaken) continue;
+      weatherTaken = true;
+    }
+    d.x = (int16_t)x;
+    d.y = (int16_t)y;
+    d.w = (int16_t)w;
+    d.h = (int16_t)h;
+    int keep = 0;
+    for (int j = 0; j < d.itemCount && keep < WIDGET_MAX_ITEMS; j++) {
+      const uint32_t bit = 1u << d.items[j].elem;
+      if (usedElems & bit) continue;
+      usedElems |= bit;
+      d.items[j].colSpan = (uint8_t)clampi(d.items[j].colSpan, 1, d.cols < 3 ? d.cols : 3);
+      d.items[j].rowSpan = (uint8_t)clampi(d.items[j].rowSpan, 1, d.rows < 3 ? d.rows : 3);
+      d.items[keep++] = d.items[j];  // compact in place: keep <= j always
+    }
+    d.itemCount = (uint8_t)keep;
+    tmp[n++] = d;
+  }
+
+  // Serialize first, exactly like layoutApplyJson: nothing about the screen
+  // changes unless the canonical form fits the blob and one future reply.
+  const int len = serializeWidgets(tmp, n, s_buf, sizeof(s_buf), false);
+  if (len <= 0) {
+    logPrintf("Layout: derived document does not serialize - kept as-is\n");
+    return -1;
+  }
+
+  NvsSession session("cfg", false);
+  if (session.opened() && !session.nvs.putString(LAYOUT_NVS_KEY, s_buf))
+    logPrintf("Layout: NVS write failed - the new layout lives until the next reboot\n");
+
+  memcpy(s_widgets, tmp, sizeof(WidgetDef) * (size_t)n);
+  s_count = (uint8_t)n;
+  s_stored = true;
+  s_generation++;
+  logPrintf("Layout: stored %d widget(s), %d B (derived)\n", n, len);
+  return n;
+}
+
 // ---------------------------------------------------------------------------
 // Boot load
 // ---------------------------------------------------------------------------
