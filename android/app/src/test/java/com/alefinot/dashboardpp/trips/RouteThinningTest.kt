@@ -77,12 +77,13 @@ class RouteThinningTest {
             TrackPoint(45.0 + 0.05 * Math.sin(angle), 9.0 + 0.05 * Math.cos(angle))
         }
 
-        val ladder = RouteThinning.ladder(arc)
+        val ladder = RouteThinning.ladder(listOf(arc))
 
         assertEquals(1, ladder.size)
-        assertTrue("the 2 m pass should have shrunk a 5 000-point arc", ladder[0].size < 100)
-        assertEquals(arc.first(), ladder[0].first())
-        assertEquals(arc.last(), ladder[0].last())
+        val drawn = ladder[0].single()
+        assertTrue("the 2 m pass should have shrunk a 5 000-point arc", drawn.size < 100)
+        assertEquals(arc.first(), drawn.first())
+        assertEquals(arc.last(), drawn.last())
     }
 
     @Test
@@ -94,20 +95,21 @@ class RouteThinningTest {
             TrackPoint(45.0 + if (i % 2 == 0) 0.0 else north(111.0), 9.0)
         }
 
-        val ladder = RouteThinning.ladder(zigzag)
+        val ladder = RouteThinning.ladder(listOf(zigzag))
 
-        assertEquals(RouteThinning.BUDGETS.toList(), ladder.map { it.size })
+        assertEquals(RouteThinning.BUDGETS.toList(), ladder.map { rung -> rung.sumOf { it.size } })
         for (i in ladder.indices) {
+            val drawn = ladder[i].single()
             assertTrue(
-                "rung $i drew ${ladder[i].size} points, over its ${RouteThinning.BUDGETS[i]} budget",
-                ladder[i].size <= RouteThinning.BUDGETS[i],
+                "rung $i drew ${drawn.size} points, over its ${RouteThinning.BUDGETS[i]} budget",
+                drawn.size <= RouteThinning.BUDGETS[i],
             )
-            assertEquals(zigzag.first(), ladder[i].first())
-            assertEquals(zigzag.last(), ladder[i].last())
+            assertEquals(zigzag.first(), drawn.first())
+            assertEquals(zigzag.last(), drawn.last())
             if (i > 0) {
                 assertTrue(
                     "rung $i is finer than the rung above it — quality must only ever step down",
-                    ladder[i].size <= ladder[i - 1].size,
+                    drawn.size <= ladder[i - 1].single().size,
                 )
             }
         }
@@ -124,7 +126,7 @@ class RouteThinningTest {
             TrackPoint(45.0 + north(i * 5.0), 9.0 + if (i % 2 == 0) north(20.0) else north(-20.0))
         }
 
-        val rung = RouteThinning.ladder(scatter, intArrayOf(3_000)).single()
+        val rung = RouteThinning.ladder(listOf(scatter), intArrayOf(3_000)).single().single()
 
         assertTrue(
             "the 64 m climb should have collapsed 20 000 scattered fixes, not walked them evenly",
@@ -135,11 +137,49 @@ class RouteThinningTest {
     }
 
     @Test
-    fun anEmptyOrSinglePointDriveStillHasARungToDraw() {
-        val empty = emptyList<TrackPoint>()
-        val one = listOf(TrackPoint(45.0, 9.0))
+    fun cutsSurviveThinningAndTheBudgetIsSpentOverTheWholeDrive() {
+        // A drive in three pieces, each one a zigzag no 2 m pass can shrink (its fixes sit 12 m off
+        // the line). Every rung keeps the three pieces as three pieces — thinning shortens lines, it
+        // does not decide which of them are one line — and each piece keeps its own start, which is
+        // the position the drive was really at when the log resumed.
+        val drive = listOf(leg(45.0, 120), leg(45.02, 120), leg(45.04, 120))
+        val ladder = RouteThinning.ladder(drive, intArrayOf(120, 60))
 
-        assertEquals(listOf(empty), RouteThinning.ladder(empty))
+        assertTrue(
+            "rung 0 drew ${ladder[0].sumOf { it.size }} positions over a budget of 120",
+            ladder[0].sumOf { it.size } <= 120,
+        )
+        if (ladder.size > 1) {
+            assertTrue(
+                "rung 1 drew ${ladder[1].sumOf { it.size }} positions over a budget of 60",
+                ladder[1].sumOf { it.size } <= 60,
+            )
+            assertTrue(
+                "quality stepped up on the way down",
+                ladder[1].sumOf { it.size } <= ladder[0].sumOf { it.size },
+            )
+        }
+        for (rung in ladder) {
+            assertEquals("a rung joined the drive's pieces back together", 3, rung.size)
+            for (i in rung.indices) {
+                assertEquals("run $i lost its own start", drive[i].first(), rung[i].first())
+                assertEquals("run $i lost its own end", drive[i].last(), rung[i].last())
+            }
+        }
+    }
+
+    /** A leg of [n] positions heading north from [startLat], 12 m side to side on every step. */
+    private fun leg(startLat: Double, n: Int): List<TrackPoint> =
+        (0 until n).map { i -> TrackPoint(startLat + north(i * 8.0), 9.0 + north(if (i % 2 == 0) 6.0 else -6.0)) }
+
+    @Test
+    fun anEmptyOrSinglePointDriveStillHasARungToDraw() {
+        val noRuns: TrackRuns = emptyList()
+        val one: TrackRuns = listOf(listOf(TrackPoint(45.0, 9.0)))
+
+        // A rung the page can hand the map without special-casing, even when there is nothing to
+        // draw: the emptiness is in the positions, not in the shape of the answer.
+        assertEquals(listOf(noRuns), RouteThinning.ladder(noRuns))
         assertEquals(listOf(one), RouteThinning.ladder(one))
     }
 }

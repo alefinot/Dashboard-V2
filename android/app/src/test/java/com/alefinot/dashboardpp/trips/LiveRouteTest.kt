@@ -20,12 +20,15 @@ class LiveRouteTest {
 
     // ─── LiveTrack: a piece keeps its shape, whatever it costs in points ───────────
 
+    /** One fix per second, which is the unit's cadence and the one every case here assumes. */
+    private fun at(second: Int) = second * 1_000L
+
     @Test
     fun aStraightRunCollapsesToWhatItActuallyNeeds() {
         val track = LiveTrack(firstThinAt = 8)
         // Twenty-one fixes about thirty metres apart along one straight line: every interior
         // position is a restatement of the line its neighbours already draw.
-        for (i in 0..20) track.add(45.6, 9.2 + i * 0.0004)
+        for (i in 0..20) track.add(at(i), 45.6, 9.2 + i * 0.0004)
         val drawn = track.singlePiece()
         // Thinning is lazy and geometric - a pass runs when a piece has doubled since the last
         // one - so this is "collapsed hard", not "collapsed to two". What is asserted about the
@@ -42,8 +45,8 @@ class LiveRouteTest {
         val track = LiveTrack(firstThinAt = 6)
         // East for eleven fixes, then north for ten. The legs may collapse; the corner may
         // not - a map that cuts it draws a road the car never drove.
-        for (i in 0..10) track.add(45.6, 9.2 + i * 0.0004)
-        for (i in 1..10) track.add(45.6 + i * 0.0004, 9.2 + 10 * 0.0004)
+        for (i in 0..10) track.add(at(i), 45.6, 9.2 + i * 0.0004)
+        for (i in 1..10) track.add(at(10 + i), 45.6 + i * 0.0004, 9.2 + 10 * 0.0004)
         val drawn = track.singlePiece()
         val corner = TrackPoint(45.6, 9.2 + 10 * 0.0004)
         assertTrue("corner thinned away: $drawn", drawn.any { it == corner })
@@ -55,9 +58,9 @@ class LiveRouteTest {
         val track = LiveTrack(firstThinAt = 3)
         // The middle fix of three sits some fifteen metres to the side of the other two:
         // that is fifteen metres of drive, and it is on the map.
-        track.add(45.6, 9.2)
-        track.add(45.6002, 9.2002)
-        track.add(45.6004, 9.2)
+        track.add(at(0), 45.6, 9.2)
+        track.add(at(1), 45.6002, 9.2002)
+        track.add(at(2), 45.6004, 9.2)
         assertEquals(3, track.singlePiece().size)
     }
 
@@ -66,7 +69,7 @@ class LiveRouteTest {
         val track = LiveTrack(firstThinAt = 16)
         // Five thousand fixes of ordinary wandering - far past the point the old cap had
         // already halved this drive five times over.
-        for (i in 0 until 5000) track.add(45.6 + i * 1e-5, 9.2 + (i % 7) * 2e-5)
+        for (i in 0 until 5000) track.add(at(i), 45.6 + i * 1e-5, 9.2 + (i % 7) * 2e-5)
         val drawn = track.singlePiece()
         assertTrue("grew without thinning: ${drawn.size}", drawn.size < 5000)
         assertEquals(TrackPoint(45.6, 9.2), drawn.first())
@@ -78,9 +81,9 @@ class LiveRouteTest {
     @Test
     fun aPieceIsSeparateFromTheOneBeforeIt() {
         val track = LiveTrack(firstThinAt = 4)
-        for (i in 0 until 12) track.add(45.6 + i * 1e-5, 9.2)
+        for (i in 0 until 12) track.add(at(i), 45.6 + i * 1e-5, 9.2)
         track.startSegment()
-        for (i in 0 until 12) track.add(45.7 + i * 1e-5, 9.3)
+        for (i in 0 until 12) track.add(at(12 + i), 45.7 + i * 1e-5, 9.3)
         val pieces = track.snapshot()
         assertEquals(2, pieces.size)
         // The first piece keeps its own first position, and the pause in the middle moved
@@ -92,9 +95,9 @@ class LiveRouteTest {
     @Test
     fun aDeclinedPositionNeverEntersTheRoute() {
         val track = LiveTrack()
-        track.add(0.0, 0.0) // the unit saying "no fix"
-        track.add(45.6, 9.2)
-        track.add(45.6, 9.2 + 1e-5)
+        track.add(at(0), 0.0, 0.0) // the unit saying "no fix"
+        track.add(at(1), 45.6, 9.2)
+        track.add(at(2), 45.6, 9.2 + 1e-5)
         val drawn = track.singlePiece()
         assertEquals(2, drawn.size)
         assertEquals(TrackPoint(45.6, 9.2), drawn.first())
@@ -103,13 +106,13 @@ class LiveRouteTest {
     @Test
     fun aPieceHandsOutTheSameListUntilItChanges() {
         val track = LiveTrack(firstThinAt = 32)
-        track.add(45.6, 9.2)
-        track.add(45.6001, 9.2)
+        track.add(at(0), 45.6, 9.2)
+        track.add(at(1), 45.6001, 9.2)
         val before = track.snapshot().single()
         // The outer list is rebuilt per call - it holds one item per piece - but a piece that
         // did not grow is handed out by reference, which is what lets a map skip redrawing it.
         assertSame(before, track.snapshot().single())
-        track.add(45.6002, 9.2)
+        track.add(at(2), 45.6002, 9.2)
         assertNotSame(before, track.snapshot().single())
     }
 
@@ -164,7 +167,7 @@ class LiveRouteTest {
         fun zigzag(track: LiveTrack, n: Int) {
             for (i in 0 until n) {
                 val swing = if (i % 2 == 0) 0.0002 else -0.0002
-                track.add(45.6 + swing, 9.2 + i * 0.0002)
+                track.add(at(i), 45.6 + swing, 9.2 + i * 0.0002)
             }
         }
         val full = LiveTrack(firstThinAt = 6, toleranceM = 2.0, maxToleranceM = 2.0, totalThinAt = 12)
@@ -259,6 +262,54 @@ class LiveRouteTest {
         assertEquals(LiveRoute(driveId = 3_000L), routeToShow(current = open, incoming = LiveRoute(driveId = 3_000L)))
         // And with nothing drawn at all, an empty incoming route is simply the truth.
         assertEquals(LiveRoute(driveId = 4_000L), routeToShow(current = LiveRoute(), incoming = LiveRoute(driveId = 4_000L)))
+    }
+
+    @Test
+    fun aQuietStreamOpensANewPieceRatherThanDrawingToWhereTheFixReturned() {
+        val track = LiveTrack()
+        // Fifteen fixes along a road, then the stream goes quiet for two minutes, then the next fix
+        // lands four kilometres away. Joining those two points would draw a road nobody drove: the
+        // same ghost line a sealed card used to draw, met at the live end (owner, 2026-12-01).
+        for (i in 0 until 15) track.add(at(i), 45.6 + i * 1e-5, 9.2)
+        for (i in 0 until 15) track.add(at(120 + i), 45.636 + i * 1e-5, 9.2)
+
+        val pieces = track.snapshot()
+        assertEquals("a two minute hole must not leave one piece", 2, pieces.size)
+        assertTrue(
+            "the hole must not sit inside a piece",
+            pieces.all { piece ->
+                piece.zipWithNext().all { (a, b) ->
+                    TripAccumulator.haversineM(a.lat, a.lon, b.lat, b.lon) < 2_000.0
+                }
+            },
+        )
+    }
+
+    @Test
+    fun aPauseIsNotAlsoCountedAsAHole() {
+        val track = LiveTrack()
+        for (i in 0 until 8) track.add(at(i), 45.6 + i * 1e-5, 9.2)
+        // The recorder announced a pause and opened the next stretch itself. The first sample after
+        // it lands more than a gap later, and that must fill the piece already waiting rather than
+        // open a second one and leave an empty piece behind - which would carry its own START dot.
+        track.startSegment()
+        for (i in 0 until 8) track.add(at(600 + i), 45.7 + i * 1e-5, 9.3)
+
+        val pieces = track.snapshot()
+        assertEquals(2, pieces.size)
+        assertTrue("no piece may be empty", pieces.all { it.isNotEmpty() })
+    }
+
+    @Test
+    fun aClockThatStepsBackwardsDoesNotShredTheDrive() {
+        val track = LiveTrack()
+        for (i in 0 until 6) track.add(at(i), 45.6 + i * 1e-5, 9.2)
+        // An NTP correction landing mid-drive moves the phone's clock behind the last fix's. That is
+        // not two minutes of missing road, and treating it as one would open a piece per fix.
+        track.add(at(3) - 5_000L, 45.6 + 6e-5, 9.2)
+        track.add(at(7), 45.6 + 7e-5, 9.2)
+
+        assertEquals(1, track.snapshot().size)
     }
 
     /** One piece, asserted to be one piece: almost every case here builds exactly one. */

@@ -132,7 +132,12 @@ object OsmdroidSetup {
  */
 @Composable
 fun RouteMap(
-    points: List<GeoPoint>,
+    /**
+     * The drive's line, run by run — see [com.alefinot.dashboardpp.trips.TrackRuns]. One polyline
+     * per run, never one polyline over all of them: a sealed drive's positions are a file's worth of
+     * positions, and joining the two ends of a pause draws a road the drive never used.
+     */
+    track: List<List<GeoPoint>>,
     modifier: Modifier = Modifier,
     /**
      * What a camera framing is keyed on: **the drive**, not the point list.
@@ -174,7 +179,7 @@ fun RouteMap(
         factory = { ctx -> holder.build(ctx, style) },
         update = { map ->
             holder.onRunTap = onRunTap
-            holder.applyTrack(map, points, style, runs, fitKey)
+            holder.applyTrack(map, track, style, runs, fitKey)
             holder.selectRun(map, selectedRun)
         },
     )
@@ -199,11 +204,19 @@ private class MapHolder {
     /** The drive key the map is waiting to frame on, once it has a size. */
     private var frameOn: Any? = null
 
-    /** Filtered track, kept so framing can run after the first layout. */
-    private var track: List<GeoPoint> = emptyList()
+    /**
+     * Filtered track, kept so framing can run after the first layout.
+     *
+     * Runs, each usable on its own: one poisoned position must not take the rest of the drive off
+     * the map with it, and the whole drive — every run — is what the camera fits.
+     */
+    private var track: List<List<GeoPoint>> = emptyList()
+
+    /** Every position of the drive in file order: the bounds the camera and the dots work from. */
+    private var trackBounds: List<GeoPoint> = emptyList()
 
     /** What the overlays were last built from. Identity, because the page remembers both. */
-    private var drawnPoints: List<GeoPoint>? = null
+    private var drawnTrack: List<List<GeoPoint>>? = null
     private var drawnRuns: List<AccelRun>? = null
 
     /** The ground on the view — source, tint, wash, zoom bounds. See [applyStyle]. */
@@ -212,11 +225,16 @@ private class MapHolder {
     /** The style the track was last inked for, and its casing. */
     private var style: MapStyle? = null
 
-    /** The drive's casing: the same point list again, wider, in the ink the ground needs. */
-    private var casing: Polyline? = null
-
-    /** The route's own line, kept so a style change can re-ink it without redrawing the track. */
-    private var trackLine: Polyline? = null
+    /**
+     * The route's lines, one pair per run: the drive's cyan, and the same points again wider in the
+     * ink the ground needs.
+     *
+     * Pairs stay together in the overlay manager and in these lists, because a style change re-inks
+     * every line without rebuilding it — the same trick the single line used, now with a run per
+     * piece of the drive instead of one piece.
+     */
+    private val linePool = ArrayList<Polyline>()
+    private val casingPool = ArrayList<Polyline>()
 
     /**
      * The drive's 0-50 runs, over the route.
@@ -325,16 +343,17 @@ private class MapHolder {
      */
     fun applyTrack(
         view: MapView,
-        points: List<GeoPoint>,
+        track: List<List<GeoPoint>>,
         style: MapStyle,
         runs: List<AccelRun>,
         fitKey: Any,
     ) {
         applyStyle(view, style)
-        if (points !== drawnPoints || runs !== drawnRuns) {
-            drawnPoints = points
+        if (track !== drawnTrack || runs !== drawnRuns) {
+            drawnTrack = track
             drawnRuns = runs
-            track = MapFit.usable(points)
+            this.track = track.map { MapFit.usable(it) }
+            trackBounds = this.track.flatten()
             drawTrack(view, runs)
         }
         frameOn = fitKey
@@ -370,23 +389,29 @@ private class MapHolder {
         // `clear()` takes the ground wash, and any label layers the ground stacks, with
         // everything else — they live in the same list.
         chrome.restoreChrome(view)
-        if (track.isEmpty()) return
+        linePool.clear()
+        casingPool.clear()
+        if (trackBounds.isEmpty()) return
 
-        val line = Polyline()
-        trackLine = line
-        // Points must arrive through setPoints(): in osmdroid 6.1.20 the older
-        // getPoints() accessor is deprecated and hands back a *copy* of the
-        // ring's list, so adding to it draws nothing at all - which is exactly
-        // what the trip map did (two markers, no route) until this was found.
-        line.setPoints(track)
-        // The casing goes in first: the manager draws its list in order, so the route
-        // painted after it lands on top of its own edge.
-        val outline = Polyline()
-        outline.setPoints(track)
-        casing = outline
+        // One pair per run, cased before it is inked: the manager draws its list in order, so a
+        // route painted after its own casing lands on top of it. The pairs are appended in file
+        // order, so the drive reads as one line even though it is not one overlay.
+        for (run in track) {
+            if (run.size < 2) continue
+            val outline = Polyline()
+            // Points must arrive through setPoints(): in osmdroid 6.1.20 the older
+            // getPoints() accessor is deprecated and hands back a *copy* of the
+            // ring's list, so adding to it draws nothing at all - which is exactly
+            // what the trip map did (two markers, no route) until this was found.
+            outline.setPoints(run)
+            val line = Polyline()
+            line.setPoints(run)
+            casingPool.add(outline)
+            linePool.add(line)
+            manager.add(outline)
+            manager.add(line)
+        }
         inkTrack(view)
-        manager.add(outline)
-        manager.add(line)
 
         // The runs go between the route and its dots, which is the order the live map keeps for the
         // same reason: a run is a mark painted *on* the drive, so it has to lie over the cyan, and
@@ -401,11 +426,11 @@ private class MapHolder {
         runOverlay.clear()
         runOverlay.sync(view, runs, manager.size, style)
 
-        if (track.size >= 2) {
-            manager.add(labelledMarker(view, track.first(), HudColors.Green.toArgb(), "START"))
-            manager.add(labelledMarker(view, track.last(), HudColors.Red.toArgb(), "END"))
+        if (trackBounds.size >= 2) {
+            manager.add(labelledMarker(view, trackBounds.first(), HudColors.Green.toArgb(), "START"))
+            manager.add(labelledMarker(view, trackBounds.last(), HudColors.Red.toArgb(), "END"))
         } else {
-            manager.add(labelledMarker(view, track.first(), HudColors.Cyan.toArgb(), "POSITION"))
+            manager.add(labelledMarker(view, trackBounds.first(), HudColors.Cyan.toArgb(), "POSITION"))
         }
         // Overlay swaps do not invalidate the view by themselves; without this
         // a re-fitted track waits for the next pan to appear.
@@ -416,23 +441,27 @@ private class MapHolder {
      * The route's ink for the ground under it: the app's cyan, cased in what that ground
      * needs — a dark edge on a pale map, a heavier one on aerial imagery, a cyan bloom on a
      * dark one. The drive itself is the same cyan on every style.
+     *
+     * Every piece of the drive wears the same ink: a run is where the line stopped, not a different
+     * kind of line, and a pause must not be dressed up as something the owner should read twice.
      */
     private fun inkTrack(view: MapView) {
         val s = style ?: return
-        val line = trackLine ?: return
-        val outline = casing ?: return
+        if (linePool.isEmpty()) return
         val density = view.resources.displayMetrics.density
-        val route = line.getOutlinePaint()
-        route.color = HudColors.Cyan.toArgb()
-        route.strokeWidth = 5f * density
-        route.strokeCap = Paint.Cap.ROUND
-        route.strokeJoin = Paint.Join.ROUND
         val ink = MapStyles.casing(s)
-        val edge = outline.getOutlinePaint()
-        edge.color = ink.colorArgb
-        edge.strokeWidth = (5f + ink.extraDp) * density
-        edge.strokeCap = Paint.Cap.ROUND
-        edge.strokeJoin = Paint.Join.ROUND
+        for (i in linePool.indices) {
+            val route = linePool[i].getOutlinePaint()
+            route.color = HudColors.Cyan.toArgb()
+            route.strokeWidth = 5f * density
+            route.strokeCap = Paint.Cap.ROUND
+            route.strokeJoin = Paint.Join.ROUND
+            val edge = casingPool[i].getOutlinePaint()
+            edge.color = ink.colorArgb
+            edge.strokeWidth = (5f + ink.extraDp) * density
+            edge.strokeCap = Paint.Cap.ROUND
+            edge.strokeJoin = Paint.Join.ROUND
+        }
     }
 
     /**
@@ -443,12 +472,12 @@ private class MapHolder {
      * different window gets its own framing because the size changed with it.
      */
     private fun fit(view: MapView, drive: Any?) {
-        if (track.isEmpty()) return
+        if (trackBounds.isEmpty()) return
         if (drive == framedDrive && view.width == framedWidth && view.height == framedHeight) return
         // MapFit thinks in the levels an owner reads; the view's bounds are one tile
         // generation deeper than that (MapZoom), so they are translated on the way in.
         val plan = MapFit.plan(
-            track,
+            trackBounds,
             view.width,
             view.height,
             MapZoom.fromView(view.maxZoomLevel),
@@ -461,7 +490,7 @@ private class MapHolder {
             // strokeSize is the pixel padding kept around the track so the start
             // and end markers are never flush with the map edge.
             view.zoomToBoundingBox(
-                BoundingBox.fromGeoPoints(track),
+                BoundingBox.fromGeoPoints(trackBounds),
                 true,
                 (28 * density).toInt(),
             )
@@ -490,16 +519,17 @@ private class MapHolder {
         map = null
         chrome.release()
         style = null
-        trackLine = null
-        casing = null
+        linePool.clear()
+        casingPool.clear()
         track = emptyList()
+        trackBounds = emptyList()
         runOverlay.clear()
         onRunTap = null
         framedDrive = null
         framedWidth = 0
         framedHeight = 0
         frameOn = null
-        drawnPoints = null
+        drawnTrack = null
         drawnRuns = null
     }
 }

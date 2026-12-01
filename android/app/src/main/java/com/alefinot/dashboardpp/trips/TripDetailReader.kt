@@ -21,9 +21,10 @@ data class TripDetail(
     val summary: TripSummary,
     /**
      * The drive's line at every quality the page may draw, finest first. See [RouteThinning] for
-     * why the page cannot simply hand the map every recorded position.
+     * why the page cannot simply hand the map every recorded position, and [TrackRuns] for why each
+     * rung is a pile of runs rather than one line: the holes in a log are not roads.
      */
-    val routes: List<List<TrackPoint>>,
+    val routes: List<TrackRuns>,
     /**
      * The drive's **ten quickest** launches, oldest first (see [RunSelection.QUICKEST]).
      *
@@ -87,7 +88,7 @@ object TripDetailReader {
         budgets: IntArray = RouteThinning.BUDGETS,
     ): TripDetail? {
         val acc = TripAccumulator()
-        val route = ArrayList<TrackPoint>(4_096)
+        val route = RunAppender()
         val speed = SeriesBuffer()
         val altitude = SeriesBuffer()
         val economy = SeriesBuffer()
@@ -101,7 +102,9 @@ object TripDetailReader {
                     acc.add(sample)
                     any = true
                     val s = sample.snapshot
-                    if (s.hasPosition) route.add(TrackPoint(s.lat, s.lon))
+                    // Timestamped, so a pause or a link dropout becomes a cut in the drawn line
+                    // rather than a straight stroke over ground this drive never used.
+                    if (s.hasPosition) route.add(sample.tsMs, s.lat, s.lon)
                     speed.add(s.spd, sample.tsMs)
                     if (s.alt >= 0.0) altitude.add(s.alt, sample.tsMs)
                     if (s.ikml > 0.0) economy.add(s.ikml, sample.tsMs)
@@ -118,7 +121,7 @@ object TripDetailReader {
         return TripDetail(
             file = file,
             summary = headline,
-            routes = if (any) RouteThinning.ladder(route, budgets) else listOf(emptyList()),
+            routes = if (any) RouteThinning.ladder(route.runs(), budgets) else listOf(emptyList()),
             runs = replay.runs(),
             runsSeen = replay.seen,
             series = TripSeries(

@@ -349,7 +349,7 @@ class TripRecorder(
         lastSnapshot = s
         val sample = TripSample(now, s)
         accumulator.add(sample)
-        if (s.hasPosition) liveTrack.add(s.lat, s.lon)
+        if (s.hasPosition) liveTrack.add(now, s.lat, s.lon)
         writer.append(trip.path, TripFormat.line(sample))
         session = SessionRecord(
             ip = ip,
@@ -458,7 +458,9 @@ class TripRecorder(
             TripFormat.parseLine(line)?.let {
                 accumulator.add(it)
                 val s = it.snapshot
-                if (s.hasPosition) liveTrack.add(s.lat, s.lon)
+                // The file's own clock, so a re-opened drive is seeded with the pieces the live
+                // map drew while it was happening - holes in the log included - not one long line.
+                if (s.hasPosition) liveTrack.add(it.tsMs, s.lat, s.lon)
             }
         }
     }
@@ -539,7 +541,7 @@ object SessionCodec {
  * file is read once; asking for the summary and the preview separately would
  * parse every sample twice.
  */
-data class TripScan(val summary: TripSummary?, val track: List<TrackPoint>)
+data class TripScan(val summary: TripSummary?, val track: TrackRuns)
 
 /** Reading sealed (or still-open) trip files back into memory. */
 object TripReader {
@@ -567,7 +569,9 @@ object TripReader {
                     acc.add(it)
                     any = true
                     val s = it.snapshot
-                    if (s.hasPosition) preview.add(s.lat, s.lon)
+                    // The row's own timestamp rides along: it is what tells a pause apart from a
+                    // corner, and without it the sketch would weld a drive across its holes.
+                    if (s.hasPosition) preview.add(it.tsMs, s.lat, s.lon)
                 }
             }
         }

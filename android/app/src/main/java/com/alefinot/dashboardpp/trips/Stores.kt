@@ -95,7 +95,7 @@ class TripIndex(context: Context) {
         size: Long,
         summary: TripSummary,
         tag: TripTag? = null,
-        preview: List<TrackPoint>? = null,
+        preview: TrackRuns? = null,
     ) {
         // The tag comes before the summary code, not after it: that code is itself a
         // `;`-joined string, so it has to stay the last field for `limit = 4` to keep
@@ -135,11 +135,11 @@ class TripIndex(context: Context) {
             }
 
     /** Every preview the cache holds, by file path; absent paths were never scanned. */
-    fun cachedPreviews(): Flow<Map<String, List<TrackPoint>>> =
+    fun cachedPreviews(): Flow<Map<String, TrackRuns>> =
         store.data
             .catch { emit(emptyPreferences()) }
             .map { prefs ->
-                val out = HashMap<String, List<TrackPoint>>()
+                val out = HashMap<String, TrackRuns>()
                 for ((k, v) in prefs.asMap()) {
                     if (k.name.startsWith(PREVIEW_PREFIX) && v is String) {
                         val points = TrackPreviewCodec.decode(v) ?: continue

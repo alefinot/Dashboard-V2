@@ -115,7 +115,7 @@ class MapStyleSettingTest {
                 "The guard is on the style, not on the arity.)",
             detail.contains("val style = MapStylePref.current") &&
                 detail.contains("holder.build(ctx, style)") &&
-                detail.contains("holder.applyTrack(map, points, style, runs, fitKey)"),
+                detail.contains("holder.applyTrack(map, track, style, runs, fitKey)"),
         )
         // The point of the feature: no surface is allowed to keep a basemap of its own.
         for ((name, src) in listOf("LiveRouteMap.kt" to live, "RouteMap.kt" to detail)) {

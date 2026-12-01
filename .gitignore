@@ -102,3 +102,8 @@ Local artifacts/
 # test scripts). ~1.9 GB of one-run artefacts, regenerable, and none of it is
 # product code - same no-push policy as graphify-out/ and Implementation plans/.
 .superpowers/
+
+# Trip-corpus scratch from the runs-analysis session (phone CSV mirror, analysis
+# scripts, before/after renders). One-run artefacts, regenerable, none of it is
+# product code - same no-push policy as .superpowers/ and graphify-out/.
+.dpp-scratch/

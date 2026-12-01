@@ -75,5 +75,40 @@ class TrackFitTest {
         assertTrue(TrackFit.project(emptyList(), 100f, 100f, 10f).isEmpty())
         assertTrue(TrackFit.project(listOf(p(48.0, 11.0)), 0f, 100f, 0f).isEmpty())
         assertTrue(TrackFit.project(listOf(p(48.0, 11.0)), 100f, 20f, 10f).isEmpty())
+        assertTrue(TrackFit.projectRuns(emptyList(), 100f, 100f, 10f).isEmpty())
+    }
+
+    @Test
+    fun `cutting a drive into runs does not move or rescale its shape`() {
+        // The same drive as one line and as three pieces of itself: the card must land on the same
+        // pixels. A pause in the log is a fact about the drive, not a reason to zoom its thumbnail
+        // around, so the bounds are taken from every position of every run.
+        val flat = listOf(p(48.0, 11.0), p(48.1, 11.0), p(48.05, 11.2), p(48.2, 11.2))
+        val runs = listOf(flat.take(2), flat.subList(2, 4))
+
+        val whole = TrackFit.project(flat, 100f, 100f, 7f)
+        val cut = TrackFit.projectRuns(runs, 100f, 100f, 7f)
+
+        assertEquals(listOf(2, 2), cut.map { it.size })
+        assertEquals(flat.indices.map { whole[it] }, cut.flatten())
+    }
+
+    @Test
+    fun `a run with no extent of its own still lands where the whole drive is framed`() {
+        // A two-second drive parked with a live fix, logged twice: on its own that run has nothing to
+        // scale by, and a per-run fit would be a division by zero or a dot in the corner. Framed
+        // against the drive, it sits on the line the rest of the drive is drawn on.
+        val runs = listOf(listOf(p(48.0, 11.0), p(48.0, 11.0)), listOf(p(48.2, 11.4), p(48.4, 11.4)))
+
+        val cut = TrackFit.projectRuns(runs, 200f, 100f, 10f)
+
+        assertEquals(2, cut.size)
+        for (point in cut[0]) {
+            assertTrue("x=${point.x}", point.x in 10f..190f)
+            assertTrue("y=${point.y}", point.y in 10f..90f)
+        }
+        assertEquals(cut[0][0], cut[0][1])
+        assertTrue(cut[1][0].x > cut[0][0].x)
+        assertTrue(cut[1][0].y < cut[0][0].y)
     }
 }

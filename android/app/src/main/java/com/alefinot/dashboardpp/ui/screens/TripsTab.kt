@@ -580,9 +580,11 @@ private fun TripCard(row: TripRow, onOpen: (TripRow) -> Unit, reveal: Float = 1f
                 // background scan has an answer with at least two positions: a
                 // one-point "route" is a dot, which the card's text already
                 // describes better. No placeholder - the numbers are the card
-                // until the shape arrives a moment later.
+                // until the shape arrives a moment later. A drive that was stopped for half an
+                // hour in the middle still counts: two runs of two positions is a shape, and the
+                // gap between them is the truth about the drive, not a hole to hide.
                 val route = row.preview
-                if (route != null && route.size >= 2) {
+                if (route != null && route.sumOf { it.size } >= 2) {
                     RouteSketch(route, Modifier.size(72.dp))
                     Spacer(Modifier.width(12.dp))
                 }

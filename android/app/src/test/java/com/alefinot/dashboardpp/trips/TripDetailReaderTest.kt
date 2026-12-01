@@ -87,8 +87,10 @@ class TripDetailReaderTest {
         assertEquals(0.29, detail.summary.distanceKm, 1e-9)
 
         assertTrue("the drive's line is missing", detail.routes.isNotEmpty())
-        assertEquals(rows.first().snapshot.lat, detail.routes[0].first().lat, 0.0)
-        assertEquals(rows.last().snapshot.lon, detail.routes[0].last().lon, 0.0)
+        assertEquals("one run — the log never held a hole in this drive", 1, detail.routes[0].size)
+        val drawn = detail.routes[0].flatten()
+        assertEquals(rows.first().snapshot.lat, drawn.first().lat, 0.0)
+        assertEquals(rows.last().snapshot.lon, drawn.last().lon, 0.0)
 
         // Every row the drive logged carries a speed; only the rows with a reading carry the other
         // three — `-1` and `0` are "no reading", which is what decides whether a channel is offered at
@@ -138,10 +140,40 @@ class TripDetailReaderTest {
         assertEquals(3, detail.summary.samples)
         assertEquals(3, detail.series.speed.count)
         // It happened somewhere the unit could not say, so the line must not invent a ground:
-        // the two fixed positions are the whole route.
-        assertEquals(2, detail.routes[0].size)
-        assertEquals(45.0, detail.routes[0].first().lat, 0.0)
-        assertEquals(45.0 + 2 * 0.0001, detail.routes[0].last().lat, 0.0)
+        // the two fixed positions are the whole route — and they are still one line, because two
+        // seconds of lost fix is not a hole in the drive.
+        val drawn = detail.routes[0]
+        assertEquals(1, drawn.size)
+        assertEquals(2, drawn.single().size)
+        assertEquals(45.0, drawn.single().first().lat, 0.0)
+        assertEquals(45.0 + 2 * 0.0001, drawn.single().last().lat, 0.0)
+    }
+
+    @Test
+    fun aHoleInTheLogCutsTheDrawnLineInsteadOfJoiningAcrossIt() {
+        // The shape the bench produced: one file, a long stop inside it, and the dashboard somewhere
+        // else when the log resumed. The summary already counts the hole; a line drawn from the last
+        // position before it to the first one after it strokes 1.2 km of ground this drive never used.
+        val rows = (0 until 12).map { i -> row(i) } +
+            (0 until 12).map { i ->
+                row(2_952 + i).copy(
+                    snapshot = row(2_952 + i).snapshot.copy(lat = 45.0122, lon = 9.0 + i * 0.0002),
+                )
+            }
+
+        val detail = TripDetailReader.read(tripFile(rows))!!
+
+        assertEquals(1, detail.summary.gaps)
+        val runs = detail.routes[0]
+        assertEquals("the pause must not be welded over", 2, runs.size)
+        // The 2 m pass may collapse a straight stretch to its ends — what it may not do is decide
+        // that two stretches are one line. Each keeps both of its own ends.
+        for ((i, run) in runs.withIndex()) {
+            assertTrue("run $i lost its own ends", run.size >= 2)
+        }
+        // And the second run really does start where the drive actually was when the log resumed.
+        assertEquals(45.0122, runs[1].first().lat, 0.0)
+        assertEquals(9.0, runs[0].first().lon, 0.0)
     }
 
     @Test
@@ -244,11 +276,15 @@ class TripDetailReaderTest {
 
         val detail = TripDetailReader.read(tripFile(rows))!!
 
-        assertEquals(RouteThinning.BUDGETS.toList(), detail.routes.map { it.size })
+        assertEquals(
+            RouteThinning.BUDGETS.toList(),
+            detail.routes.map { rung -> rung.sumOf { it.size } },
+        )
         for ((i, rung) in detail.routes.withIndex()) {
+            val drawn = rung.sumOf { it.size }
             assertTrue(
-                "rung $i has ${rung.size} points, over its ${RouteThinning.BUDGETS[i]} budget",
-                rung.size <= RouteThinning.BUDGETS[i],
+                "rung $i has $drawn points, over its ${RouteThinning.BUDGETS[i]} budget",
+                drawn <= RouteThinning.BUDGETS[i],
             )
         }
     }

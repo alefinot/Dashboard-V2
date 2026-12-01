@@ -89,7 +89,7 @@ class AdaptiveQualitySettingTest {
         val map = mapFile("RouteMap.kt")
         assertTrue(
             "the map stopped guarding a re-draw on the list it was handed",
-            Regex("points !== drawnPoints \\|\\| runs !== drawnRuns").containsMatchIn(map),
+            Regex("track !== drawnTrack \\|\\| runs !== drawnRuns").containsMatchIn(map),
         )
         assertFalse(
             "the map went back to re-fitting on the point list, which a route step would move",

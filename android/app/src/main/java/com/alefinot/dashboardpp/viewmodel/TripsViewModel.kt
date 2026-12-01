@@ -15,6 +15,7 @@ import com.alefinot.dashboardpp.trips.TripIndex
 import com.alefinot.dashboardpp.trips.TripReader
 import com.alefinot.dashboardpp.trips.TripStore
 import com.alefinot.dashboardpp.trips.TripSummary
+import com.alefinot.dashboardpp.trips.TrackRuns
 import com.alefinot.dashboardpp.trips.TripTag
 import com.alefinot.dashboardpp.trips.TripTagReader
 import com.alefinot.dashboardpp.vehicles.VehicleStore
@@ -42,8 +43,10 @@ data class TripRow(
      * The drive's shape for the card's square, from the summary cache. Null
      * means "not scanned yet" — an empty list is the answer "this file has no
      * GPS route", and the two are not the same thing.
+     *
+     * Cut into runs, because the shape of a drive is not one line: see [TrackRuns].
      */
-    val preview: List<TrackPoint>? = null,
+    val preview: TrackRuns? = null,
     /** Who the file says the drive belongs to, from its `#vehicle=` line. */
     val vehicleId: String? = null,
     /**

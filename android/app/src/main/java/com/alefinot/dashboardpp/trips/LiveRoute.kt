@@ -172,12 +172,22 @@ internal fun isRealPosition(lat: Double, lon: Double): Boolean {
  * "add a quality slider for the route, make it go full quality up to 10000km at max quality").
  * [TrackQuality.fromQuality] turns the slider into their values; the defaults here are today's
  * constants, so anything built without a quality setting behaves exactly as it did before it.
+ *
+ * A piece also opens by itself where the stream went quiet. A pause is a decision the owner made
+ * and [TripRecorder.resume] says so out loud; a BLE link that died for two minutes is not, and
+ * until now the line simply carried on drawing to wherever the fix reappeared - the same ghost
+ * road the sealed drive's card used to draw (see [RunAppender]), met at the other end of the
+ * drive. So [add] takes the sample's clock: more than [gapMs] since the last accepted position
+ * opens the next piece instead of extending this one. A hole therefore cuts the live line exactly
+ * where the trip's own LOG GAPS figure counts it, and the drive looks the same while it happens as
+ * it does in the archive afterwards.
  */
 class LiveTrack(
     private val firstThinAt: Int = FIRST_THIN_AT,
     private val toleranceM: Double = TOLERANCE_M,
     private val maxToleranceM: Double = MAX_TOLERANCE_M,
     private val totalThinAt: Int = TOTAL_THIN_AT,
+    private val gapMs: Long = TripPolicy.GAP_MS,
 ) {
 
     private class Segment {
@@ -198,6 +208,9 @@ class LiveTrack(
     /** Positions held across all pieces; what [TOTAL_THIN_AT] is compared against. */
     private var total = 0
 
+    /** Clock of the newest accepted position; [NO_POSITION] until one arrives. */
+    private var lastTsMs = NO_POSITION
+
     /** Begin another recorded stretch; the first point of it gets its own START dot. */
     fun startSegment() {
         segments.add(
@@ -208,9 +221,25 @@ class LiveTrack(
         )
     }
 
-    fun add(lat: Double, lon: Double) {
+    /**
+     * Record one position the stream reported, at the moment the sample was taken.
+     *
+     * A position the unit declines (`0,0`, no fix) is dropped and does **not** count as silence:
+     * the next fix continues the piece it was driving, because the drive did not stop - only the
+     * fix did.
+     */
+    fun add(tsMs: Long, lat: Double, lon: Double) {
         if (!isRealPosition(lat, lon)) return
-        if (segments.isEmpty()) startSegment()
+        val last = segments.lastOrNull()
+        if (last == null) {
+            startSegment()
+        } else if (last.points.isNotEmpty() && lastTsMs != NO_POSITION && tsMs - lastTsMs > gapMs) {
+            // Silence, and the current piece is already a road: open the next one. A piece left
+            // empty by [startSegment] - a pause the recorder announced - is *filled*, not skipped
+            // past, so the break the owner asked for is not counted again as a hole.
+            startSegment()
+        }
+        lastTsMs = tsMs
         val seg = segments.last()
         if (seg.points.size >= seg.nextThinAt) {
             thin(seg)
@@ -306,8 +335,12 @@ class LiveTrack(
 
         /** Positions a whole drive may hold before every piece is examined again. */
         const val TOTAL_THIN_AT = 60_000
+
+        /** No position accepted yet, so there is no silence to measure against. */
+        private const val NO_POSITION = Long.MIN_VALUE
     }
 }
+
 
 /**
  * The [LiveTrack] dials derived from the app's ROUTE QUALITY slider (App Settings →

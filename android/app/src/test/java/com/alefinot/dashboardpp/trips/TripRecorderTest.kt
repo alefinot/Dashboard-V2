@@ -243,11 +243,16 @@ class TripRecorderTest {
             ),
         )
         val route = recorder.liveRoute()
-        assertEquals(1, route.segments.size)
+        // Two pieces, not one: the file's own hole is ten minutes long, and a single polyline would
+        // draw the resumed position as if it had been reached down the road the drive stopped on.
+        // The live line now breaks exactly where the trip summary counts a gap (owner, 2026-12-01).
+        assertEquals(2, route.segments.size)
         val pts = route.recordedPoints
         assertEquals(3, pts.size)
         assertEquals(45.62, pts.first().lat, 1e-9)
         assertEquals(45.622, pts.last().lat, 1e-9)
+        assertEquals(listOf(45.62, 45.621), route.segments[0].map { it.lat })
+        assertEquals(listOf(45.622), route.segments[1].map { it.lat })
         assertNull(route.endAt)
     }
 

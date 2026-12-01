@@ -72,31 +72,50 @@ object RouteThinning {
      * the line coarser, never finer, so a short drive is one rung and the page has nothing left
      * to spend. Rungs that would be the same size as the one above are dropped rather than drawn
      * twice: a step that changes no pixel is not a step.
+     *
+     * A [TrackRuns] goes in and a [TrackRuns] comes out, run for run: thinning shortens the lines
+     * of a drive, it does not decide which of them are the same line. The budget is spent over the
+     * whole drive, not per run, so a drive cut into six pieces is no more expensive to draw than
+     * one drawn whole.
      */
-    fun ladder(points: List<TrackPoint>, budgets: IntArray = BUDGETS): List<List<TrackPoint>> {
-        if (points.size < 2) return listOf(points)
-        val natural = thin(points)
-        val out = ArrayList<List<TrackPoint>>(budgets.size)
+    fun ladder(runs: TrackRuns, budgets: IntArray = BUDGETS): List<TrackRuns> {
+        if (runs.sumOf { it.size } < 2) return listOf(runs)
+        val natural = runs.map { thin(it) }
+        val naturalSize = natural.sumOf { it.size }
+        val out = ArrayList<TrackRuns>(budgets.size)
         for (budget in budgets) {
             if (budget < 2) continue
-            val rung = if (natural.size <= budget) natural else fit(natural, budget)
-            if (out.isNotEmpty() && out.last().size == rung.size) continue
+            val (rung, isNatural) =
+                if (naturalSize <= budget) natural to true else fit(runs, natural, budget)
+            if (out.isNotEmpty() && out.last().sumOf { it.size } == rung.sumOf { it.size }) continue
             out.add(rung)
             // The 2 m line is already inside this budget, so it is inside every coarser one too.
-            if (rung === natural) break
+            if (isNatural) break
         }
         return if (out.isEmpty()) listOf(natural) else out
     }
 
-    /** The thinnest line that fits [budget]: climb the tolerance before giving up on the rule. */
-    private fun fit(points: List<TrackPoint>, budget: Int): List<TrackPoint> {
+    /**
+     * The thinnest line that fits [budget]: climb the tolerance before giving up on the rule.
+     *
+     * The tolerance is a property of the line, not of a piece of it, so every run is thinned at the
+     * same rung of the climb and the total is what is measured against the budget.
+     */
+    private fun fit(points: TrackRuns, natural: TrackRuns, budget: Int): Pair<TrackRuns, Boolean> {
         var tolerance = BASE_TOLERANCE_M * 2.0
         while (tolerance <= MAX_TOLERANCE_M) {
-            val thinned = thin(points, tolerance)
-            if (thinned.size <= budget) return thinned
+            val thinned = points.map { thin(it, tolerance) }
+            if (thinned.sumOf { it.size } <= budget) return thinned to false
             tolerance *= 2.0
         }
-        return stride(points, budget)
+        // Last resort, run by run: an even walk over each run's share of the budget, so a drive cut
+        // into pieces still lands inside the ceiling it was given and every run keeps its own ends.
+        val total = natural.sumOf { it.size }.coerceAtLeast(1)
+        val out = natural.map { run ->
+            val share = maxOf(2, (run.size.toDouble() * budget / total).roundToInt())
+            if (run.size <= share) run else stride(run, share)
+        }
+        return out to false
     }
 
     /**

@@ -15,33 +15,23 @@ data class TrackPoint(val lat: Double, val lon: Double)
  * is dropped before the next is appended. The first position never moves and
  * the newest sample is always the last point, which is all a thumbnail needs.
  *
- * Coordinates are rejected by the same rule the map applies (`hasPosition`),
- * so a file with a poisoned line cannot put a dot in the ocean.
+ * The shape is a [TrackRuns], not a flat list: [RunAppender] cuts it wherever the log holds a hole
+ * longer than [TripPolicy.GAP_MS], because a thumbnail that bridges a pause draws a road the drive
+ * never used. Halving keeps each run's own first position, so decimating cannot weld two runs back
+ * together — a 43 k-row drive with six pauses still gets six lines at every budget.
  */
-class TrackPreview(private val maxPoints: Int = MAX_POINTS) {
-    private val points = ArrayList<TrackPoint>(maxPoints + 1)
+class TrackPreview(
+    private val maxPoints: Int = MAX_POINTS,
+    gapMs: Long = TripPolicy.GAP_MS,
+) {
+    private val appender = RunAppender(gapMs)
 
-    fun add(lat: Double, lon: Double) {
-        if (!lat.isFinite() || !lon.isFinite()) return
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
-        // A unit with no fix reports 0,0; it is not a place on Earth.
-        if (lat == 0.0 && lon == 0.0) return
-        if (points.size >= maxPoints) reduce()
-        points.add(TrackPoint(lat, lon))
+    fun add(tsMs: Long, lat: Double, lon: Double) {
+        if (appender.size >= maxPoints) appender.halve()
+        appender.add(tsMs, lat, lon)
     }
 
-    /** Halve the list, keeping the oldest sample and every other one after it. */
-    private fun reduce() {
-        var kept = 0
-        var i = 0
-        while (i < points.size) {
-            points[kept++] = points[i]
-            i += 2
-        }
-        while (points.size > kept) points.removeAt(points.size - 1)
-    }
-
-    fun points(): List<TrackPoint> = points.toList()
+    fun points(): TrackRuns = appender.runs()
 
     companion object {
         /**
@@ -54,38 +44,49 @@ class TrackPreview(private val maxPoints: Int = MAX_POINTS) {
 
 /**
  * Text form of a preview track for the summary cache, stored beside the file it
- * describes. `v1` alone means "this file was scanned and has no route" — a
+ * describes. `v2` alone means "this file was scanned and has no route" — a
  * deliberate answer that keeps a fix-less drive from being re-read on every
  * list pass. A *missing* row is the one and only "not scanned yet".
+ *
+ * Runs are separated by `|`, positions within a run by `;`. `v1` — one flat list, the shape that
+ * drew a straight line across every hole in the log — is deliberately not decoded: a cached `v1`
+ * row reads as "not scanned yet", so each card rebuilds its shape once, from the file it belongs to.
  */
 object TrackPreviewCodec {
-    const val V = "v1"
+    const val V = "v2"
 
-    fun encode(points: List<TrackPoint>): String {
-        if (points.isEmpty()) return V
-        return buildString(points.size * 20) {
+    fun encode(runs: TrackRuns): String {
+        if (runs.isEmpty()) return V
+        return buildString(runs.sumOf { it.size } * 20) {
             append(V)
-            for (p in points) {
-                append(';')
-                append(d(p.lat))
-                append(',')
-                append(d(p.lon))
+            for ((i, run) in runs.withIndex()) {
+                append('|')
+                for ((j, p) in run.withIndex()) {
+                    if (j > 0) append(';')
+                    append(d(p.lat))
+                    append(',')
+                    append(d(p.lon))
+                }
             }
         }
     }
 
     /** Null when the text is not a preview; an empty list when it holds no route. */
-    fun decode(text: String): List<TrackPoint>? {
+    fun decode(text: String): TrackRuns? {
         if (!text.startsWith(V)) return null
         if (text.length == V.length) return emptyList()
-        val body = text.substring(V.length + 1)
-        val out = ArrayList<TrackPoint>()
-        for (part in body.split(';')) {
-            val pair = part.split(',')
-            if (pair.size != 2) return null
-            val lat = pair[0].toDoubleOrNull() ?: return null
-            val lon = pair[1].toDoubleOrNull() ?: return null
-            out.add(TrackPoint(lat, lon))
+        val out = ArrayList<MutableList<TrackPoint>>()
+        for (run in text.substring(V.length + 1).split('|')) {
+            if (run.isEmpty()) return null
+            val points = ArrayList<TrackPoint>()
+            for (part in run.split(';')) {
+                val pair = part.split(',')
+                if (pair.size != 2) return null
+                val lat = pair[0].toDoubleOrNull() ?: return null
+                val lon = pair[1].toDoubleOrNull() ?: return null
+                points.add(TrackPoint(lat, lon))
+            }
+            out.add(points)
         }
         return out
     }

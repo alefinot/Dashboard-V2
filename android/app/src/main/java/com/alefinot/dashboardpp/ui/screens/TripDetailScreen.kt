@@ -168,7 +168,7 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
     // hands it the same two lists it already drew.
     val routes = remember(detail) {
         detail?.routes.orEmpty().map { rung ->
-            rung.map { GeoPoint(it.lat, it.lon) }
+            rung.map { run -> run.map { GeoPoint(it.lat, it.lon) } }
         }
     }
     // Below 20 fps the page draws a coarser rung of the same drive: 3 000 points down to 400,
@@ -180,7 +180,9 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
         rungs = routes.size,
     )
     // The rung this page has spent, never past the last one its own drive produced.
-    val points = routes.getOrNull(rung.coerceAtMost(routes.lastIndex)).orEmpty()
+    val track = routes.getOrNull(rung.coerceAtMost(routes.lastIndex)).orEmpty()
+    // Positions across every run of the rung: what decides whether there is a line to draw at all.
+    val drawn = track.sumOf { it.size }
 
     // The page sits on the page's flat black. Two panes, fixed: the hero keeps its
     // ground and the scroll column gets whatever is left.
@@ -191,8 +193,8 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
             Box(Modifier.fillMaxWidth().weight(2f)) {
                 when {
                     summary == null -> LoadingPane()
-                    points.size >= 2 -> RouteMap(
-                        points = points,
+                    drawn >= 2 -> RouteMap(
+                        track = track,
                         // Framing belongs to the drive, not the rung: stepping down must not move
                         // a camera the owner has panned.
                         fitKey = row.file.absolutePath,
@@ -214,7 +216,7 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                if (points.isEmpty()) {
+                                if (drawn == 0) {
                                     "No GNSS positions in this trip."
                                 } else {
                                     "Only one position."

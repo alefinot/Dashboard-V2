@@ -20,6 +20,28 @@ object TrackFit {
     /** Below this a span is GPS noise, not an extent (about 0.1 mm). */
     const val MIN_SPAN_DEG = 1e-9
 
+    /**
+     * Offsets per run, framed as one picture: the bounds come from **every** position of the drive,
+     * so cutting the line at its holes does not move or rescale the shape the card had before.
+     */
+    fun projectRuns(
+        runs: List<List<TrackPoint>>,
+        width: Float,
+        height: Float,
+        inset: Float,
+    ): List<List<Offset>> {
+        if (runs.isEmpty()) return emptyList()
+        val flat = project(runs.flatten(), width, height, inset)
+        if (flat.isEmpty()) return emptyList()
+        val out = ArrayList<List<Offset>>(runs.size)
+        var i = 0
+        for (run in runs) {
+            out.add(flat.subList(i, (i + run.size).coerceAtMost(flat.size)))
+            i += run.size
+        }
+        return out
+    }
+
     /** Offsets in the same coordinate space as [width] and [height]; empty when nothing can be drawn. */
     fun project(points: List<TrackPoint>, width: Float, height: Float, inset: Float): List<Offset> {
         if (points.isEmpty()) return emptyList()
