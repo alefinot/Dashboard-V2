@@ -133,12 +133,6 @@ fun DashboardSettingsScreen(
      * no business explaining a link it does not own.
      */
     timeNote: String? = null,
-    /**
-     * Opens the widget-layout canvas editor. The editor is a full-screen overlay that lives
-     * in the shell (`AppShell`), not a route on this page — this page owns no navigation —
-     * so the action is handed down here and the shell decides where the overlay composes.
-     */
-    onOpenLayoutEditor: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -208,19 +202,13 @@ fun DashboardSettingsScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        if (uri == null) {
-            note = ""
-        } else scope.launch {
-            // `export` is suspend: a backup written on a link that has not fetched
-            // the widget layout yet pulls it once before the file is built.
-            note = try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(store.export().toByteArray(Charsets.UTF_8))
-                }
-                "written to ${uri.lastPathSegment}"
-            } catch (e: Exception) {
-                "export failed: ${e.message}"
+        note = if (uri == null) "" else try {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(store.export().toByteArray(Charsets.UTF_8))
             }
+            "written to ${uri.lastPathSegment}"
+        } catch (e: Exception) {
+            "export failed: ${e.message}"
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
@@ -526,7 +514,6 @@ fun DashboardSettingsScreen(
                                                     onOdo = { odoText = it },
                                                     noiseLine = noiseLine,
                                                     onNoise = { noiseLine = it },
-                                                    onOpenLayoutEditor = onOpenLayoutEditor,
                                                 )
                                             }
                                         }
@@ -637,9 +624,6 @@ private fun groupIcon(icon: String?): Int? = when (icon) {
     "display" -> R.drawable.ic_grp_display
     "sensors" -> R.drawable.ic_grp_sensors
     "layout" -> R.drawable.ic_grp_layout
-    // The Widget Mode group's schema icon names the lucide shape; the drawable is
-    // named after the group (a hyphen is not a legal resource name).
-    "sliders-horizontal" -> R.drawable.ic_grp_widget_mode
     "more" -> R.drawable.ic_grp_more
     else -> null
 }
@@ -683,7 +667,6 @@ private fun CardBlock(
     onOdo: (String) -> Unit,
     noiseLine: String,
     onNoise: (String) -> Unit,
-    onOpenLayoutEditor: () -> Unit,
 ) {
     // The Auto Brightness card is the one card that watches a number the unit keeps changing:
     // its live ambient reading. The settings read is a one-shot pull, so the snapshot this card
@@ -758,7 +741,6 @@ private fun CardBlock(
                     noiseLine = noiseLine,
                     onNoise = onNoise,
                     scope = scope,
-                    onOpenLayoutEditor = onOpenLayoutEditor,
                 )
                 is RenderRow -> {
                     // The fuel calibration array is the one row the page does not draw as a row:

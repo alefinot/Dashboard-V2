@@ -334,9 +334,6 @@ void setup() {
     logPrintf("Wake from deep sleep (EXT0) - released panel pin holds\n");
 
   processConfig(0);
-  // The widget-mode layout is a blob beside the table, not a row of it, so it
-  // loads here rather than inside processConfig (src/layout.cpp).
-  layoutInit();
   // Factory-default seeding (supersedes the CFG_VER 1..4 migrations): any
   // unit whose config has not yet been seeded (CFG_VER < 5, including a
   // brand-new NVS) adopts the dashboard_backup.json values — first boot

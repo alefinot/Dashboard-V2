@@ -115,19 +115,6 @@ class ConfigStore(
     /** A read younger than this need not be re-run when the tab is re-entered. */
     private val syncTtlMs: Long = DEFAULT_SYNC_TTL_MS,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
-    /**
-     * The widget layout as JSON text for [export], or null when there is nothing
-     * to carry. The layout lives in its own NVS key (`WLAY` in `cfg`) and not in
-     * `CFG_TABLE`, so `config.get` never streams it and a backup that wanted it
-     * had no route — these two seams give it one (widget plan, phase 4).
-     */
-    private val layoutProvider: (suspend () -> String?)? = null,
-    /**
-     * Puts a backup's `WLAY` object back through `layout.set`. Null means this
-     * store cannot carry layouts at all, and a backup file with a `WLAY` key is
-     * then left untouched rather than offered to `config.set` as an unknown key.
-     */
-    private val layoutRestorer: (suspend (Map<*, *>) -> Boolean)? = null,
 ) {
 
     companion object {
@@ -159,15 +146,6 @@ class ConfigStore(
         val LEGACY_REMOVED_KEYS = setOf(
             "ENABLE_NIGHT_MODE", "NIGHT_MODE_START_HOUR", "NIGHT_MODE_END_HOUR", "NIGHT_BACKLIGHT",
         )
-
-        /**
-         * The name a backup file carries the widget layout under. Not a config key:
-         * `config.get` never streams it and `config.set` would refuse it — it is
-         * routed around both, through the `layoutRestorer` seam (see the
-         * constructor). The unit's own key for the same document is the string
-         * `WLAY` in the `cfg` NVS namespace (`src/layout.cpp`).
-         */
-        const val LAYOUT_BACKUP_KEY = "WLAY"
     }
 
     private val _state = MutableStateFlow(SettingsState())
@@ -639,16 +617,8 @@ class ConfigStore(
         _state.update { it.copy(rebootPending = emptySet()) }
     }
 
-    /**
-     * Every stored value plus the settings-shaped extras — the backup document.
-     *
-     * Suspend because the widget layout is fetched, not mirrored: it lives in its
-     * own NVS key and never rides a `config.get`, so it enters through
-     * [layoutProvider] as already-encoded JSON ([BleJson.Raw]) and leaves through
-     * the `WLAY` branch of [restore] — never through `config.set`, which would
-     * answer it `unknown_key`.
-     */
-    suspend fun export(): String {
+    /** Every stored value plus the settings-shaped extras — the backup document. */
+    fun export(): String {
         val out = LinkedHashMap<String, Any?>()
         for ((key, value) in values) {
             if (unshippable(key)) continue
@@ -661,7 +631,6 @@ class ConfigStore(
             if (unshippable(key)) continue
             out.putIfAbsent(key, value)
         }
-        layoutProvider?.invoke()?.let { out[LAYOUT_BACKUP_KEY] = BleJson.Raw(it) }
         return BleJson.encode(out)
     }
 
@@ -698,25 +667,6 @@ class ConfigStore(
         var leftOut = 0
         var nvs = 0
         var batches = 0
-
-        // The widget layout leaves the config path before anything else runs: it is
-        // one JSON document under its own key, not a settings row, and the unit
-        // would refuse it in any batch. It goes back through `layout.set` (the
-        // unit's own sanitizer, not ours) and counts as one applied "key".
-        val layoutRaw = parsed[LAYOUT_BACKUP_KEY]
-        if (layoutRaw != null) {
-            val restorer = layoutRestorer
-            if (restorer == null) {
-                problems += "the widget layout in this file was left on the unit as it has it"
-                leftOut++
-            } else if (layoutRaw !is Map<*, *> || !restorer(layoutRaw)) {
-                problems += "the widget layout in this file was not accepted by the unit"
-                refused++
-            } else {
-                applied++
-            }
-        }
-
         for (card in schema.groups.flatMap { it.cards }) {
             val batch = LinkedHashMap<String, Any?>()
             for (item in card.items) {
@@ -744,8 +694,7 @@ class ConfigStore(
         // it is a firmware row that the schema keeps out of the cards, and a backup
         // that did not bring it back would quietly turn advanced mode off.
         val rest = parsed.filter { (key, _) ->
-            key != LAYOUT_BACKUP_KEY &&
-                !schema.isHidden(key) && schema.item(key) == null && !unshippable(key) &&
+            !schema.isHidden(key) && schema.item(key) == null && !unshippable(key) &&
                 key !in LEGACY_REMOVED_KEYS
         }
         if (rest.isNotEmpty()) {

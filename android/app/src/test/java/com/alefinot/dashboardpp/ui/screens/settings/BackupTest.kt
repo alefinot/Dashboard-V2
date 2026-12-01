@@ -23,7 +23,7 @@ class BackupTest {
     private val gateway = FakeGateway()
 
     private fun store(schema: ConfigSchema) =
-        ConfigStore(gateway, schema, CoroutineScope(Dispatchers.Unconfined), 10, 60_000, clock = { 0 })
+        ConfigStore(gateway, schema, CoroutineScope(Dispatchers.Unconfined), 10, 60_000) { 0 }
 
     /** The real generated schema, so the sizes are the sizes a V2 unit will be sent. */
     @Test
@@ -98,88 +98,6 @@ class BackupTest {
             val report = store.restore("this is not json")
             assertEquals(0, report.applied)
             assertTrue(report.problems.isNotEmpty())
-        }
-    }
-
-    /**
-     * The widget layout is not a settings row: `config.get` never streams it and
-     * `config.set` would answer it `unknown_key`. A backup carries it under its
-     * own key, out of both config paths and through the layout seams only.
-     */
-    @Test
-    fun theWidgetLayoutRidesTheBackupAroundTheConfigPath() {
-        val schema = SettingsFixtures.schema(
-            SchemaCard("Alpha", listOf(SchemaItem("A_ONE", ValueKind.INT, RowControl.NUMBER, "A one", defaultValue = 1))),
-        )
-        gateway.stored = linkedMapOf("A_ONE" to 1)
-        val layoutJson = """{"v":1,"widgets":[{"kind":"panel","x":0,"y":0,"w":40,"h":40,"items":[]}]}"""
-        var exportSeen: String? = null
-        val restored = ArrayList<Map<*, *>>()
-        val store = ConfigStore(
-            gateway,
-            schema,
-            CoroutineScope(Dispatchers.Unconfined),
-            10,
-            60_000,
-            clock = { 0 },
-            layoutProvider = { exportSeen = layoutJson; layoutJson },
-            layoutRestorer = { doc -> restored += doc; true },
-        )
-        runBlocking {
-            store.sync()
-            val exported = store.export()
-            assertEquals("the export did not ask the layout seam", layoutJson, exportSeen)
-            val doc = BleJson.obj(exported)!!
-            assertTrue("the export carried no layout", doc.containsKey("WLAY"))
-
-            gateway.writtenKeys.clear()
-            val report = store.restore("""{"A_ONE":2,"WLAY":${doc["WLAY"]?.let { BleJson.encode(it) }}}""")
-            assertEquals(listOf("A_ONE"), gateway.writtenKeys.toList())
-            assertEquals("the layout did not reach the layout seam", 1, restored.size)
-            assertEquals(
-                "the seam got something other than the file's layout object",
-                "panel",
-                ((restored[0]["widgets"] as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("kind"),
-            )
-            assertEquals("the layout plus the config row did not count as applied", 2, report.applied)
-            assertTrue(report.problems.isEmpty())
-        }
-    }
-
-    /** A layout the unit refuses is a named problem, not silence and not config noise. */
-    @Test
-    fun aRefusedLayoutIsNamedAndConfiguredKeysStillLand() {
-        val schema = SettingsFixtures.schema(
-            SchemaCard("Alpha", listOf(SchemaItem("A_ONE", ValueKind.INT, RowControl.NUMBER, "A one", defaultValue = 1))),
-        )
-        val store = ConfigStore(
-            gateway,
-            schema,
-            CoroutineScope(Dispatchers.Unconfined),
-            10,
-            60_000,
-            clock = { 0 },
-            layoutRestorer = { false },
-        )
-        runBlocking {
-            val report = store.restore("""{"A_ONE":2,"WLAY":{"v":99,"widgets":[]}}""")
-            assertEquals(1, report.applied)
-            assertEquals(1, report.refused)
-            assertTrue(report.problems.any { it.contains("widget layout") })
-        }
-    }
-
-    /** Without the seams, a `WLAY` key must be left alone, never sent to `config.set`. */
-    @Test
-    fun aBackupWithALayoutLandsOnAStoreWithoutSeamsQuietly() {
-        val schema = SettingsFixtures.schema(
-            SchemaCard("Alpha", listOf(SchemaItem("A_ONE", ValueKind.INT, RowControl.NUMBER, "A one", defaultValue = 1))),
-        )
-        val store = store(schema)
-        runBlocking {
-            gateway.writtenKeys.clear()
-            store.restore("""{"A_ONE":2,"WLAY":{"v":1,"widgets":[]}}""")
-            assertEquals(listOf("A_ONE"), gateway.writtenKeys.toList())
         }
     }
 

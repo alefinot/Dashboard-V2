@@ -74,8 +74,6 @@ import com.alefinot.dashboardpp.viewmodel.ConnectionUiState
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import com.alefinot.dashboardpp.viewmodel.TripRow
 import com.alefinot.dashboardpp.viewmodel.TripsViewModel
-import com.alefinot.dashboardpp.widget.LayoutJson
-import com.alefinot.dashboardpp.widget.WidgetLayoutRuntime
 import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
@@ -145,27 +143,8 @@ fun AppShell(
     LaunchedEffect(Unit) {
         schema = withContext(Dispatchers.Default) { loadConfigSchema(context) }
     }
-    // Extracted from the constructor call: K2 loses the suspend context of a
-    // lambda passed as a named argument inside `remember { schema?.let { ... } }`,
-    // and these two bodies call suspend functions.
-    val layoutProvider: suspend () -> String? = { WidgetLayoutRuntime.store(context).exportJson() }
-    val layoutRestorer: suspend (Map<*, *>) -> Boolean = { raw ->
-        val doc = LayoutJson.parse(raw)
-        doc != null && WidgetLayoutRuntime.store(context).apply(doc)
-    }
     val store = remember(link, schema) {
-        schema?.let {
-            ConfigStore(
-                BleConfigGateway(BleApi(link), link),
-                it,
-                storeScope,
-                // The widget layout is not a settings row and never rides config.get;
-                // a backup carries it through the process-wide layout store instead
-                // (widget plan, phase 4).
-                layoutProvider = layoutProvider,
-                layoutRestorer = layoutRestorer,
-            )
-        }
+        schema?.let { ConfigStore(BleConfigGateway(BleApi(link), link), it, storeScope) }
     }
 
     // Android's permission is the first reason a dashboard can be out of range, and it is
@@ -209,11 +188,6 @@ fun AppShell(
     var editing by remember { mutableStateOf<Vehicle?>(null) }
     var editorIsNew by remember { mutableStateOf(false) }
     var editorRefusal by remember { mutableStateOf<String?>(null) }
-
-    // Whether the widget-layout canvas editor is open. It is an overlay like `editing` —
-    // the settings pages own no navigation, so the shell decides where full-screen
-    // surfaces compose. The Widget Layout card opens it; its own CLOSE/BACK closes it.
-    var editLayout by remember { mutableStateOf(false) }
 
     // Firmware with no snapshot endpoint has no trip store; with no device there is no
     // version to check, and the trip files are the phone's own, so the trips pages
@@ -617,7 +591,6 @@ fun AppShell(
                                         store = unit,
                                         schema = schema,
                                         link = link,
-                                        onOpenLayoutEditor = { editLayout = true },
                                     )
                                 }
                             }
@@ -693,16 +666,6 @@ fun AppShell(
                         if (refusal == null) editing = null
                     }
                 },
-            )
-        }
-
-        if (editLayout) {
-            // The widget-layout canvas (WIDGET-MODE-PLAN phase 5). It reads and writes the
-            // layout through the shared runtime store, so a SAVE here is the same document
-            // the settings card and the backup seam see.
-            WidgetEditorScreen(
-                store = WidgetLayoutRuntime.store(context),
-                onClose = { editLayout = false },
             )
         }
     }

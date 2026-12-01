@@ -568,7 +568,6 @@ The complete set as implemented in `src/bt_rpc.cpp`:
 | `config.get` | full NVS export, streamed as `BT_F_CHUNK` frames | `GET /api/config` (backup download) |
 | `config.set` | apply a config object; a save whose NVS writes partly failed answers with `nvsErrors`, `nvsFailedKeys`, `nvsAvailable` | `POST /api/config` (restore upload) |
 | `config.reset`, `factory.reset` | reset the settings / clear settings **and** bonds | `POST /api/reset` |
-| `layout.get`, `layout.set`, `layout.reset` | the widget-mode screen layout (phase 1 of *Widget Mode*): fetch the stored document (plus the last rendered natural size per element), validate + sanitize + persist a whole new one (the reply **echoes the accepted document**, not the submitted one), or drop the stored document so widget mode re-derives from the classic layout | nothing — there was no widget mode; an older unit answers `unknown_method`, which is how the app detects it |
 | `bond.clear` | clear **only** the pairing bonds, settings untouched — the recovery for a one-sided bond: the phone believes it is paired, the unit no longer agrees, and neither side can repair that alone | nothing — the phone cannot drop its own bond either (`removeBond` is not public) |
 | `odo.get`, `odo.set`, `trip.reset` | odometer read/write, trip zero (same reset as the GPIO25 button) | `/api/odo`, `/api/trip/reset` |
 | `reboot`, `sleep` | graceful restart, immediate deep sleep | `/api/reboot`, `/api/sleep` |
@@ -833,7 +832,7 @@ numbers before and after a board change (respin, new harness) and compare.
 
 ## NVS Configuration Parameter Reference
 
-Dashboard++ keeps every configuration parameter as one row of a single table, `CFG_TABLE` in `src/config.cpp`: the C++ global, the JSON key, the NVS key, the default, the allowed band and the kind (`CK_INT` / `CK_UINT` / `CK_FLT` / `CK_BOOL` / `CK_STR` / `CK_SECRET`) all on one line. `processConfig()` walks that table in its three modes — boot load, export (`config.get`, streamed as `BT_F_CHUNK` frames; `GET /api/config` on a ≤ 1.4.x unit) and apply/restore (`config.set`; there, `POST /api/config`) — across **177 parameters**, plus the fuel-calibration table kept beside it. The `CK_SECRET` kind still exists in the struct but **no row uses it**: the five Wi-Fi / hotspot secrets left with the Wi-Fi stack on 2026-11-02, so a config export carries no credential of any kind and a backup file is safe to mail. One structured setting deliberately lives **beside** the table: the widget-mode screen layout is a single versioned JSON document under the raw NVS key `WLAY` in the `cfg` namespace (validated and sanitized by `src/layout.cpp`, moved whole by the `layout.*` RPC methods — see the RPC table above), because a screen-shaped document is not a scalar row and `config.set` should not half-write one. A corrupt or future-versioned `WLAY` blob degrades to "nothing stored", never to a bricked screen.
+Dashboard++ keeps every configuration parameter as one row of a single table, `CFG_TABLE` in `src/config.cpp`: the C++ global, the JSON key, the NVS key, the default, the allowed band and the kind (`CK_INT` / `CK_UINT` / `CK_FLT` / `CK_BOOL` / `CK_STR` / `CK_SECRET`) all on one line. `processConfig()` walks that table in its three modes — boot load, export (`config.get`, streamed as `BT_F_CHUNK` frames; `GET /api/config` on a ≤ 1.4.x unit) and apply/restore (`config.set`; there, `POST /api/config`) — across **176 parameters**, plus the fuel-calibration table kept beside it. The `CK_SECRET` kind still exists in the struct but **no row uses it**: the five Wi-Fi / hotspot secrets left with the Wi-Fi stack on 2026-11-02, so a config export carries no credential of any kind and a backup file is safe to mail.
 
 ### Numeric Range Validation (issue #21)
 
@@ -3122,10 +3121,9 @@ lock the new owner out for good. Messages are 8-byte-framed (`src/bt_proto.h`:
 version, type, FIRST/LAST, seq, length) and reassembled per `seq`, with one open
 message per direction and an 8 KiB ceiling; MTU is negotiated to 517, so a fragment
 carries 506 payload bytes. Over that framing sit: the 1 Hz `BT_F_TELEM` snapshot,
-the 27 RPC methods that replaced every REST endpoint (`snapshot live sensors fuel
+the 24 RPC methods that replaced every REST endpoint (`snapshot live sensors fuel
 ambient noise perf health boot odo.get odo.set trip.reset config.get config.set
-config.reset factory.reset layout.get layout.set layout.reset reboot sleep
-cal.ambient bench.run log.get
+config.reset factory.reset reboot sleep cal.ambient bench.run log.get
 weather.set time.set ping`), `BT_F_CHUNK` carrying the streamed `config.get`, and
 the `time.set` / `weather.set` ingest — the unit has no radio of its own, so the phone
 supplies the clock once per link-up and the weather widget on demand.

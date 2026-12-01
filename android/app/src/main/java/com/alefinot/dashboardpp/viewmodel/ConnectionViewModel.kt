@@ -30,7 +30,6 @@ import com.alefinot.dashboardpp.vehicles.UnitIdentity
 import com.alefinot.dashboardpp.weather.HostFrames
 import com.alefinot.dashboardpp.weather.WeatherRuntime
 import com.alefinot.dashboardpp.weather.WeatherSettings
-import com.alefinot.dashboardpp.widget.WidgetLayoutRuntime
 import com.alefinot.dashboardpp.vehicles.Vehicle
 import com.alefinot.dashboardpp.vehicles.CropRect
 import com.alefinot.dashboardpp.vehicles.PhotoEdit
@@ -252,12 +251,6 @@ class ConnectionViewModel(
      * otherwise look like a new link to the feed.
      */
     private var weatherWokenFor: String? = null
-
-    /**
-     * The link whose widget layout was last fetched. Same key trick as
-     * [weatherWokenFor]: one `layout.get` per link, not per re-published `Ready`.
-     */
-    private var layoutSyncedFor: String? = null
 
     /**
      * Bumped every time a card's photo changes on disk. A cover that recomposes on it
@@ -1492,13 +1485,11 @@ class ConnectionViewModel(
                 if (s !is BleLinkState.Ready) {
                     clockPushedFor = null
                     weatherWokenFor = null
-                    layoutSyncedFor = null
                 }
                 when (s) {
                     is BleLinkState.Ready -> {
                         pushClock(s)
                         wakeWeather(s)
-                        syncWidgetLayout(s)
                         if (ladder?.isActive != true) adoptLiveLink(s)
                     }
                     is BleLinkState.Failed -> {
@@ -1573,21 +1564,6 @@ class ConnectionViewModel(
                 WeatherRuntime.coordinator(appContext).unitWoke(weatherKeyFor(address))
             }
         }
-    }
-
-    /**
-     * Read the unit's widget layout as soon as a link comes up, once per link.
-     *
-     * Same standing as [wakeWeather]: not awaited, never part of the connection
-     * sequence — a unit that will not answer `layout.get` is a unit whose
-     * telemetry still arrives, and its classic screen is unaffected. The store
-     * keeps whatever it last had on failure; the editor is the surface that
-     * says what the answer means.
-     */
-    private fun syncWidgetLayout(ready: BleLinkState.Ready) {
-        if (layoutSyncedFor == ready.address) return
-        layoutSyncedFor = ready.address
-        scope.launch { WidgetLayoutRuntime.store(appContext).sync() }
     }
 
     /**

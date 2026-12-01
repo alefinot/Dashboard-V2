@@ -31,8 +31,7 @@ class ConfigMergeTest {
         extras = mapOf("build_version" to "1.4.0", "fuelCalOhms" to listOf(100.0, 200.0)),
     )
 
-    private fun store() =
-        ConfigStore(gateway, schema, CoroutineScope(Dispatchers.Unconfined), 10, 60_000, clock = { 0 })
+    private fun store() = ConfigStore(gateway, schema, CoroutineScope(Dispatchers.Unconfined), 10, 60_000) { 0 }
 
     @Test
     fun chunksArriveAsProgressAndTheJoinIsComplete() = runBlocking {

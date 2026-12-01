@@ -286,9 +286,6 @@ extern bool ENABLE_POWER_SENSE;
 // How long the power-sense line must stay LOW before the unit sleeps (#26).
 extern int POWER_SENSE_OFF_MS;
 extern bool ENABLE_DEMO_MODE;
-// Widget mode: replace the classic dashboard with the stored widget layout
-// (see the "Widget layout" section below).
-extern bool ENABLE_WIDGET_MODE;
 extern bool ADV_MODE;
 extern bool ENABLE_ANTIALIASING;
 extern float AA_SHARPNESS;
@@ -772,104 +769,6 @@ int cfgFindRow(const char *name);
 bool cfgResetRow(int index);
 
 // ----------------------------------------------------------------------------
-// Widget layout (widget mode)
-// ----------------------------------------------------------------------------
-// With ENABLE_WIDGET_MODE on, the classic dashboard is replaced by a grid of
-// weather-card-styled widgets holding screen elements, arranged from the phone.
-// The whole screen is one versioned JSON document that travels as a unit over
-// the `layout.*` RPC methods and lives in the `cfg` NVS namespace under the
-// single key "WLAY" - structured, validated data, deliberately NOT a CFG_TABLE
-// row. The app owns the editor; the unit owns the document's schema and
-// sanitizes everything it accepts, so a corrupt or hand-edited blob can
-// simplify the screen but never brick it (AGENTS.md rule 17: the method names,
-// this model and the app's LayoutJson are one contract, changed together).
-//
-// "Starter layout" is the classic layout: when the mode turns on with nothing
-// stored, the unit keeps drawing classic until the next measured frame, derives
-// one widget per currently visible element from its current footprint, and
-// persists that. layout.reset means "use my current classic layout" again.
-// The derivation itself lives in ui.cpp (it reads the renderer's measured-size
-// caches); src/layout.cpp owns the model, the sanitizer and the storage.
-
-enum WidgetKind : uint8_t { WK_PANEL = 0, WK_WEATHER = 1 };
-
-// The placeable screen elements. The strings are the same canonical element ids
-// the settings schema stamps (element_header ids in
-// scripts/config_schema_presentation.json), so the layout document and the
-// UI Layout list speak one vocabulary. `weather` is NOT in this list - it is a
-// widget kind that owns its whole card and never shares one. Debug elements
-// (fps counter, ghost digits) are not placeable either.
-enum WidgetElem : uint8_t {
-  WELEM_SPEED, WELEM_SPEED_UNIT, WELEM_SPEED_SOURCE, WELEM_CLOCK, WELEM_DATE,
-  WELEM_ODO, WELEM_SAT, WELEM_TMR, WELEM_BAT, WELEM_AVG_SPEED, WELEM_MAX_SPEED,
-  WELEM_AVG_KML, WELEM_INST_KML, WELEM_FUEL_LTRS, WELEM_SIGNATURE, WELEM_BLE,
-  WELEM_BAR_LEFT, WELEM_BAR_RIGHT,
-  WELEM_COUNT  // an element appears at most once across the whole document
-};
-const char *widgetElemName(WidgetElem e);
-bool widgetElemByName(const char *name, WidgetElem *out);
-
-constexpr int WIDGET_MAX = 8;                   // widgets on the screen
-constexpr int WIDGET_MAX_ITEMS = WELEM_COUNT;   // most children one widget can claim
-constexpr int WIDGET_TITLE_LEN = 17;            // 16 chars + NUL
-constexpr int WIDGET_BLOB_CAP = 3200;           // serialized ceiling (fits one RPC reply plus natural sizes)
-constexpr int WIDGET_SNAP = 4;                  // the 4 px grid everything aligns to
-
-struct WidgetItem {
-  uint8_t elem;     // WidgetElem
-  uint8_t colSpan;  // 1..3
-  uint8_t rowSpan;  // 1..3
-};
-
-struct WidgetDef {
-  int16_t x, y, w, h;   // px, multiples of WIDGET_SNAP, inside the panel
-  uint8_t kind;         // WidgetKind
-  char bg[8];           // "#rrggbb"; the weather-card colors are the defaults
-  char border[8];
-  char titleColor[8];
-  char title[WIDGET_TITLE_LEN];  // empty = no title bar
-  uint8_t radius;       // px, 0..8
-  uint8_t rows, cols;   // grid, 1..6 (panels; weather stays 1x1 and unused)
-  uint8_t gap, pad;     // px between cells / between frame and cells
-  uint8_t itemCount;
-  WidgetItem items[WIDGET_MAX_ITEMS];  // panel row-major placement order
-};
-
-// RAM state of the document. layoutGeneration() bumps on every change so the
-// renderer can force a full redraw and reset the measured-size caches.
-void layoutInit();                        // boot: load the NVS blob (idempotent)
-bool layoutStored();                      // a valid document exists (possibly empty)
-uint32_t layoutGeneration();
-int layoutWidgetCount();
-const WidgetDef *layoutWidgetAt(int i);   // NULL out of range
-
-// Last rendered natural size per element (0 = never measured), reported in
-// layout.get so the app can warn when a cell is smaller than its content.
-void layoutNoteNatural(WidgetElem e, uint16_t w, uint16_t h);
-bool layoutNatural(WidgetElem e, uint16_t *w, uint16_t *h);
-
-// The RPC surface: layout.cpp owns the JSON, bt_rpc.cpp owns the envelope.
-// Serialize the accepted document; withNatural appends the measured sizes.
-// Returns the length written, 0 when the buffer was too small.
-int layoutSerialize(char *out, size_t cap, bool withNatural);
-// Validate + sanitize a posted document into RAM and persist it. Returns the
-// accepted widget count, or -1 (nothing touched, *why names the reject).
-int layoutApplyJson(JsonVariantConst doc, const char **why);
-// Drop the stored document: the next widget-mode draw re-derives the layout
-// from the classic screen ("Use current classic layout").
-void layoutErase();
-
-// Commit a RAM-built document (the starter-layout derivation in ui.cpp): same
-// bounds snapping, overlap/element de-duplication and persistence as
-// layout.set, minus the JSON round-trip. Returns the accepted widget count.
-int layoutStoreWidgets(const WidgetDef *defs, int count);
-
-// ui.cpp: build the document from the classic layout's visible elements at
-// their current footprints, persist it, and report whether a frame could be
-// derived (needs measured sizes, so it is called from the draw pass).
-bool layoutDeriveFromClassic();
-
-// ----------------------------------------------------------------------------
 // GFX / drawing API
 // ----------------------------------------------------------------------------
 uint16_t blendColor(uint16_t fg, uint16_t bg, float alpha);
@@ -927,12 +826,7 @@ void drawStopwatchIcon(int x, int y, uint16_t color);
 void drawSatelliteIcon(int x, int y, uint16_t color);
 void drawLocationIcon(int x, int y, uint16_t color);
 void drawBleIcon(int x, int y, uint16_t color, bool filled = false);
-// Badge box at BIG_CENTER + (offsetX, offsetY). `bg` is the erase colour
-// (widget cells pass their own background instead of screen black) and
-// `debugBox` gates the debug-bounds outline so the widget pass can record the
-// footprint itself and skip drawing one.
-void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW = 0,
-               uint16_t bg = TFT_BLACK, bool debugBox = true);
+void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW = 0);
 
 inline int applyAlign(int anchorX, int elementW, int align) {
   if (align == ALIGN_LEFT) return anchorX;

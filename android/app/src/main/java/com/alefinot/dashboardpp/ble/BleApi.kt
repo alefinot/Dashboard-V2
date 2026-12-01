@@ -1,8 +1,6 @@
 package com.alefinot.dashboardpp.ble
 
 import com.alefinot.dashboardpp.api.Snapshot
-import com.alefinot.dashboardpp.widget.LayoutDoc
-import com.alefinot.dashboardpp.widget.LayoutJson
 
 /**
  * Everything the app says to a unit, in the unit's own method names.
@@ -92,40 +90,6 @@ class BleApi(private val link: BleLink) {
         val reply = link.request("log.get")
         return if (reply.ok) BleJson.string(reply.fields, "text") ?: reply.body else null
     }
-
-    // ------------------------------------------------------------------
-    // Widget-mode layout (widget plan, phase 1 contract)
-    //
-    // One versioned JSON document the unit sanitizes and owns; `layout.set`
-    // answers with the ACCEPTED document, which is the only truth about what
-    // the screen now shows. Model and codec live in `widget/LayoutJson.kt`.
-    // ------------------------------------------------------------------
-
-    /** The unit's widget layout document; null if the unit refused or timed out. */
-    suspend fun layoutGet(timeoutMs: Long = 20_000): LayoutDoc? = layoutGetReply(timeoutMs).let {
-        if (it.ok) LayoutJson.parse(it.fields) else null
-    }
-
-    /** The raw `layout.get` answer, so a caller can tell `unknown_method` from noise. */
-    suspend fun layoutGetReply(timeoutMs: Long = 20_000): BleReply =
-        link.request("layout.get", timeoutMs = timeoutMs)
-
-    /** Pushes a document; returns the unit's echo (the accepted document), or null. */
-    suspend fun layoutSet(doc: LayoutDoc, timeoutMs: Long = 20_000): LayoutDoc? {
-        // The document *is* the params object: `methodLayoutSet` reads `p["v"]` and
-        // `p["widgets"]` directly, exactly like `config.set` takes its values object.
-        val reply = link.request(
-            "layout.set",
-            LayoutJson.encodeText(doc),
-            // The unit sanitizes, serializes and writes NVS before answering.
-            timeoutMs = timeoutMs,
-        )
-        if (!reply.ok) return null
-        return LayoutJson.parse(reply.fields)
-    }
-
-    /** Forgets the stored layout; widget mode re-derives from the classic screen. */
-    suspend fun layoutReset(): BleReply = link.request("layout.reset", timeoutMs = 10_000)
 
     // ------------------------------------------------------------------
     // Firmware install (phase 2b)

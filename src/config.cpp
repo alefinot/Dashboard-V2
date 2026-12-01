@@ -183,7 +183,6 @@ WeatherData g_weatherData;
 bool ENABLE_POWER_SENSE = false;
 int POWER_SENSE_OFF_MS = 10000;
 bool ENABLE_DEMO_MODE = false;
-bool ENABLE_WIDGET_MODE = false;
 bool ADV_MODE = false;
 bool ENABLE_ANTIALIASING = true;
 float AA_SHARPNESS = 0.2f;
@@ -834,8 +833,6 @@ static const CfgParam CFG_TABLE[] = {
   { &WEATHER_WIDTH, "WEATHER_WIDTH", "WEATH_W", nullptr, 160, 480, 480, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
   { &WEATHER_HEIGHT, "WEATHER_HEIGHT", "WEATH_H", nullptr, 20, 120, 28, 0.0f, 0.0f, 0.0f, 0, CK_INT },
-
-  { &ENABLE_WIDGET_MODE, "ENABLE_WIDGET_MODE", "WIDG_MODE", nullptr, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, CK_BOOL },
 
   { &ENABLE_POWER_SENSE, "ENABLE_POWER_SENSE", "PWR_SNS", nullptr, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, CK_BOOL },
 

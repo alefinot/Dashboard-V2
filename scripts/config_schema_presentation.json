@@ -1276,26 +1276,6 @@
           "unit": "%"
         }
       ]
-    },
-    {
-      "title": "Widget Mode",
-      "icon": {
-        "__ref": "iconSVG.sliders-horizontal"
-      },
-      "items": [
-        {
-          "type": "card_header",
-          "label": "Widget Mode"
-        },
-        {
-          "id": "ENABLE_WIDGET_MODE",
-          "label": "Replace Dashboard With Widgets"
-        },
-        {
-          "type": "card_header",
-          "label": "Widget Layout"
-        }
-      ]
     }
   ],
   "unitScale": {

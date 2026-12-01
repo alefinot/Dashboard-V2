@@ -280,8 +280,7 @@ ADVANCE_KEY = "ADV_MODE"
 # 2026-11-09, where it fetches its own file from the GitHub releases; the settings
 # page is now only settings.)
 LIVE_WIDGETS = {"noiseBench", "tripReset", "ambientCalibrate",
-                "tempCalibrate", "batteryCalibrate", "odometerSet",
-                "widgetLayout"}
+                "tempCalibrate", "batteryCalibrate", "odometerSet"}
 
 # The display factors behind the app's displayFromMetric / unitLabel.
 IMPERIAL = {
@@ -301,10 +300,6 @@ WIDGET_BY_CARD = {
     "Battery Voltage": "batteryCalibrate",
     "Odometer": "odometerSet",
     "Noise Bench": "noiseBench",
-    # The widget-mode layout editor. The document it edits is not a config row
-    # (it travels whole over layout.get/set/reset, src/layout.cpp), so the card
-    # carries the editor and no rows of its own.
-    "Widget Layout": "widgetLayout",
 }
 
 REBOOT_KEYS = ["DISPLAY_ROTATION", "DISPLAY_WIDTH", "DISPLAY_HEIGHT", "GPS_BAUD",

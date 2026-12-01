@@ -117,19 +117,17 @@ class ExtrasTest {
     @Test
     fun theExportCarriesSettingsAndNotReadings() {
         val store = store(liveExtras, mapOf("ambientLightValue" to 1, "core_version" to "3.3.12"))
-        runBlocking {
-            store.sync()
-            val json = store.export()
-            assertTrue("the table row is missing from the export", json.contains("\"A_ONE\""))
-            assertFalse(
-                "a live reading was exported as if it could be restored",
-                json.contains("ambientLightValue"),
-            )
-            assertFalse(
-                "a compiled-in version string was exported as a setting",
-                json.contains("core_version"),
-            )
-        }
+        runBlocking { store.sync() }
+        val json = store.export()
+        assertTrue("the table row is missing from the export", json.contains("\"A_ONE\""))
+        assertFalse(
+            "a live reading was exported as if it could be restored",
+            json.contains("ambientLightValue"),
+        )
+        assertFalse(
+            "a compiled-in version string was exported as a setting",
+            json.contains("core_version"),
+        )
     }
 
     /**

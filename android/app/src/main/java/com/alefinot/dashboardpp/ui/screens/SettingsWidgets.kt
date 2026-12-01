@@ -58,8 +58,6 @@ internal fun WidgetControl(
     noiseLine: String,
     onNoise: (String) -> Unit,
     scope: CoroutineScope,
-    /** Opens the canvas editor; null hides the OPEN button (a surface with no editor to open). */
-    onOpenLayoutEditor: (() -> Unit)? = null,
 ) {
     when (widget) {
         "tripReset" -> TripResetControl(store, enabled, confirm, onConfirm, onNote, scope)
@@ -68,30 +66,6 @@ internal fun WidgetControl(
         "noiseBench" -> NoiseBenchControl(store, enabled, noiseLine, onNoise, scope)
         "tempCalibrate" -> NoLiveReadingControl("engine temperature", enabled)
         "batteryCalibrate" -> NoLiveReadingControl("battery voltage", enabled)
-        // Phase 1 of widget mode (WIDGET-MODE-PLAN): the unit stores and serves
-        // the layout document (layout.get/set/reset). The canvas editor (Phase 5)
-        // draws it and is what this button opens — the editor reads/writes the
-        // layout itself through the store, so this card only says what the toggle
-        // does and hands off to the editor.
-        "widgetLayout" -> Column(Modifier.fillMaxWidth()) {
-            Text(
-                "Widget mode replaces the dashboard with the widgets below. Arrange them on " +
-                    "the canvas: drag to place, pull the corner to resize, drop elements from " +
-                    "the palette. The unit keeps the layout; SAVE writes it.",
-                style = HudeCfgNote(),
-                color = HudColors.TextMuted,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            )
-            if (onOpenLayoutEditor != null) {
-                HudButton(
-                    "OPEN EDITOR",
-                    style = HudButtonStyle.SECONDARY,
-                    glyph = HudIcons.Cog,
-                    modifier = Modifier.padding(top = 2.dp),
-                    onClick = onOpenLayoutEditor,
-                )
-            }
-        }
         else -> Text(
             "no control for \"$widget\"",
             style = HudeCfgNote(),
