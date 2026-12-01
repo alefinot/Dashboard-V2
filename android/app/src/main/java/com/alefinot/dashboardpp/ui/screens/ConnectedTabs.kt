@@ -210,6 +210,11 @@ fun AppShell(
     var editorIsNew by remember { mutableStateOf(false) }
     var editorRefusal by remember { mutableStateOf<String?>(null) }
 
+    // Whether the widget-layout canvas editor is open. It is an overlay like `editing` —
+    // the settings pages own no navigation, so the shell decides where full-screen
+    // surfaces compose. The Widget Layout card opens it; its own CLOSE/BACK closes it.
+    var editLayout by remember { mutableStateOf(false) }
+
     // Firmware with no snapshot endpoint has no trip store; with no device there is no
     // version to check, and the trip files are the phone's own, so the trips pages
     // stay pages (`forFirmware(null)` is true).
@@ -612,6 +617,7 @@ fun AppShell(
                                         store = unit,
                                         schema = schema,
                                         link = link,
+                                        onOpenLayoutEditor = { editLayout = true },
                                     )
                                 }
                             }
@@ -687,6 +693,16 @@ fun AppShell(
                         if (refusal == null) editing = null
                     }
                 },
+            )
+        }
+
+        if (editLayout) {
+            // The widget-layout canvas (WIDGET-MODE-PLAN phase 5). It reads and writes the
+            // layout through the shared runtime store, so a SAVE here is the same document
+            // the settings card and the backup seam see.
+            WidgetEditorScreen(
+                store = WidgetLayoutRuntime.store(context),
+                onClose = { editLayout = false },
             )
         }
     }

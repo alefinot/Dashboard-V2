@@ -58,6 +58,8 @@ internal fun WidgetControl(
     noiseLine: String,
     onNoise: (String) -> Unit,
     scope: CoroutineScope,
+    /** Opens the canvas editor; null hides the OPEN button (a surface with no editor to open). */
+    onOpenLayoutEditor: (() -> Unit)? = null,
 ) {
     when (widget) {
         "tripReset" -> TripResetControl(store, enabled, confirm, onConfirm, onNote, scope)
@@ -67,17 +69,29 @@ internal fun WidgetControl(
         "tempCalibrate" -> NoLiveReadingControl("engine temperature", enabled)
         "batteryCalibrate" -> NoLiveReadingControl("battery voltage", enabled)
         // Phase 1 of widget mode (WIDGET-MODE-PLAN): the unit stores and serves
-        // the layout document (layout.get/set/reset) and the schema carries the
-        // card; the canvas editor that draws it lands in the same app release as
-        // the on-screen renderer. Until then the card says exactly that instead
-        // of the amber "no control" the fallback would print.
-        "widgetLayout" -> Text(
-            "Widget mode replaces the dashboard with the widgets on this screen. " +
-                "The layout editor is on its way; the unit already stores the layout.",
-            style = HudeCfgNote(),
-            color = HudColors.TextMuted,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        )
+        // the layout document (layout.get/set/reset). The canvas editor (Phase 5)
+        // draws it and is what this button opens — the editor reads/writes the
+        // layout itself through the store, so this card only says what the toggle
+        // does and hands off to the editor.
+        "widgetLayout" -> Column(Modifier.fillMaxWidth()) {
+            Text(
+                "Widget mode replaces the dashboard with the widgets below. Arrange them on " +
+                    "the canvas: drag to place, pull the corner to resize, drop elements from " +
+                    "the palette. The unit keeps the layout; SAVE writes it.",
+                style = HudeCfgNote(),
+                color = HudColors.TextMuted,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            )
+            if (onOpenLayoutEditor != null) {
+                HudButton(
+                    "OPEN EDITOR",
+                    style = HudButtonStyle.SECONDARY,
+                    glyph = HudIcons.Cog,
+                    modifier = Modifier.padding(top = 2.dp),
+                    onClick = onOpenLayoutEditor,
+                )
+            }
+        }
         else -> Text(
             "no control for \"$widget\"",
             style = HudeCfgNote(),
