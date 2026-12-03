@@ -191,34 +191,41 @@ object LayoutSimGeometry {
     }
 
     /**
-     * The schematic handle size for an element id, in device px, as a table
-     * rather than a computation — these are what the boxes need to look like to
-     * read like the dashboard and stay finger-sized, not measured values (see
-     * the class note). An id the table does not know (a future firmware
-     * element) falls back to the default instead of drawing a zero-size box
-     * nobody can tap.
+     * The handle size for an element id, in device px, calibrated against the
+     * real 480×320 face (measured from a perspective-corrected camera frame of
+     * the unit, cross-checked against the firmware's `SHOW_ELEMENT_BOUNDS`
+     * boxes). These are the widths/heights the on-screen boxes need to *look*
+     * like the dashboard — the earlier table was a set of rough guesses, and
+     * every schematic box came out too small next to the real digits (the
+     * odometer, clock, date, KM/H, the `HAL` source badge, the battery and the
+     * signature strip most of all). Sizes are relative, so they read reliably
+     * off the photo even though single edge *positions* do not at this camera
+     * resolution.
+     *
+     * An id the table does not know (a future firmware element) still falls
+     * back to the default rather than drawing a zero-size box nobody can tap.
      */
     fun footprint(elementId: String): Pair<Double, Double> = when (elementId) {
         LayoutElements.CENTER_ID -> CENTER_FOOTPRINT_W to CENTER_FOOTPRINT_H
-        "speed" -> 140.0 to 110.0
-        "speedUnit" -> 64.0 to 24.0
-        "speedSource" -> 24.0 to 24.0
-        "clock" -> 92.0 to 30.0
-        "date" -> 92.0 to 20.0
-        "odo" -> 96.0 to 20.0
-        "sat" -> 44.0 to 20.0
-        "tmr" -> 76.0 to 20.0
-        "bat" -> 32.0 to 20.0
-        "avgSpeed" -> 76.0 to 24.0
-        "maxSpeed" -> 76.0 to 24.0
-        "avgKml" -> 76.0 to 24.0
-        "instKml" -> 76.0 to 24.0
-        "fuelLtrs" -> 64.0 to 24.0
-        "signature" -> 84.0 to 16.0
-        "fps" -> 44.0 to 16.0
-        "ghost" -> 64.0 to 24.0
-        "ble" -> 22.0 to 22.0
-        "weather" -> 96.0 to 48.0
+        "speed" -> 160.0 to 130.0
+        "speedUnit" -> 106.0 to 38.0
+        "speedSource" -> 118.0 to 36.0
+        "clock" -> 130.0 to 36.0
+        "date" -> 136.0 to 34.0
+        "odo" -> 160.0 to 30.0
+        "sat" -> 30.0 to 30.0
+        "tmr" -> 96.0 to 30.0
+        "bat" -> 110.0 to 28.0
+        "avgSpeed" -> 92.0 to 32.0
+        "maxSpeed" -> 92.0 to 32.0
+        "avgKml" -> 80.0 to 30.0
+        "instKml" -> 76.0 to 32.0
+        "fuelLtrs" -> 80.0 to 24.0
+        "signature" -> 260.0 to 22.0
+        "fps" -> 60.0 to 16.0
+        "ghost" -> 90.0 to 30.0
+        "ble" -> 28.0 to 30.0
+        "weather" -> 96.0 to 40.0
         "barLeft" -> 12.0 to 140.0
         "barRight" -> 12.0 to 140.0
         else -> DEFAULT_FOOTPRINT_W to DEFAULT_FOOTPRINT_H
