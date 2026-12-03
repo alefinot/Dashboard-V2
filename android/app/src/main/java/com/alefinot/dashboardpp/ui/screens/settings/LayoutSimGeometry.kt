@@ -1,0 +1,175 @@
+package com.alefinot.dashboardpp.ui.screens.settings
+
+/**
+ * The coordinate math behind the UI Layout canvas — kept away from Compose so
+ * [LayoutSimGeometryTest] can hold it on a JVM.
+ *
+ * The canvas is a picture of the unit's display, and the firmware already owns
+ * the geometry it has to match: every element is drawn at `BIG_CENTER + OFFSET_*`
+ * (`src/ui.cpp` — the speed number at line 1064, the BLE badge at 904, the clock
+ * at 980), while `BIG_CENTER` itself is an absolute point on the panel. So one
+ * element's screen position is `absolute(center, offset)` and the offset a drag
+ * implies is its inverse, `offsetFromAbsolute(absolute, center)`. The value
+ * ranges are not invented here either: [LayoutElements.axisWindow] computes the
+ * window (screen for `center`, half a screen either side for offsets, cut down
+ * to the firmware band), and this file only promises that a committed number is
+ * a whole pixel *inside* that window — the same promise the sheet's sliders
+ * make, and for the same reason: a slider must never be able to ask for a value
+ * the unit would silently clamp.
+ *
+ * The rounding, [snap], is deliberately the identical expression to
+ * `PositionBlock.commitDrag` in `LayoutElementControls.kt` (half away from
+ * zero, truncating like the firmware's own integer casts). Two commit paths on
+ * one setting that round differently would let a canvas drag and a slider drag
+ * land on different pixels from the same thumb position, and the owner would
+ * blame whichever screen they tried first.
+ *
+ * The sizes in [footprint] are **schematic handles**, not measurements of the
+ * hardware: the canvas draws a labeled box to grab, and the fact that matters
+ * — where the element is — is the real `OFFSET_*` number the drag commits. The
+ * physical screen stays the authority on how big the drawn text actually is;
+ * the firmware's own `SHOW_ELEMENT_BOUNDS` debug overlay is the ground truth
+ * for footprints. Elements that carry real `_WIDTH`/`_HEIGHT` rows (the weather
+ * widget, the side bars) should be measured from those rows on screen rather
+ * than from this table.
+ */
+object LayoutSimGeometry {
+
+    /** The box a fallback (or a future, unknown) element is drawn with, in device px. */
+    const val DEFAULT_FOOTPRINT_W = 48.0
+    const val DEFAULT_FOOTPRINT_H = 24.0
+
+    /** The centre handle is a knob, not a label — it has to read as "grab me". */
+    const val CENTER_FOOTPRINT_W = 24.0
+    const val CENTER_FOOTPRINT_H = 24.0
+
+    /**
+     * Canvas dp per device px for a panel [canvasWidth] dp wide showing a
+     * [screenWidth]-px face. A zero or absent screen width yields 1:1 rather
+     * than dividing by nothing — the canvas then draws an unreadable 480 dp
+     * panel, which is a visible bug, not an invisible NaN.
+     */
+    fun scale(canvasWidth: Double, screenWidth: Double): Double =
+        if (screenWidth > 0.0) canvasWidth / screenWidth else 1.0
+
+    /** A distance measured on the canvas, in device px. */
+    fun toDevice(canvasDelta: Double, scale: Double): Double =
+        if (scale > 0.0) canvasDelta / scale else canvasDelta
+
+    /** A distance in device px, in canvas dp. */
+    fun toCanvas(deviceDelta: Double, scale: Double): Double = deviceDelta * scale
+
+    /** Where the firmware draws a relative element: `BIG_CENTER + OFFSET_*`. */
+    fun absolute(center: Double, offset: Double): Double = center + offset
+
+    /** The offset an element whose anchor sits at [absolute] has against [center]. */
+    fun offsetFromAbsolute(absolute: Double, center: Double): Double = absolute - center
+
+    /**
+     * Round to a whole pixel, halves away from zero — the exact expression
+     * `PositionBlock.commitDrag` uses, so both commit paths agree pixel for
+     * pixel. `NaN` becomes 0 the way the store's own coercion does, because a
+     * drag that somehow produced one must still commit *something* sane.
+     */
+    fun snap(value: Double): Double =
+        if (value.isNaN()) 0.0 else (if (value > 0) value + 0.5 else value - 0.5).toInt().toDouble()
+
+    /** Pin [value] into [window]; a NaN reads as the window's lower edge. */
+    fun clamp(value: Double, window: ClosedFloatingPointRange<Double>): Double {
+        if (value.isNaN()) return window.start
+        if (value < window.start) return window.start
+        if (value > window.endInclusive) return window.endInclusive
+        return value
+    }
+
+    /**
+     * The number a released drag writes: a whole pixel, inside the window.
+     *
+     * The final [clamp] is the last word, so an overshoot lands exactly on the
+     * band edge the unit would clamp to — never a pixel past it. This assumes
+     * the window's edges are whole pixels, which [LayoutElements.axisWindow]
+     * guarantees: both its screen span (from `DISPLAY_WIDTH`/`_HEIGHT`) and the
+     * firmware band edges arrive as integers.
+     */
+    fun commit(draft: Double, window: ClosedFloatingPointRange<Double>): Double =
+        clamp(snap(draft), window)
+
+    /**
+     * The offset a drag commits for a **relative** element whose anchor was
+     * released at screen position [absoluteX]/[absoluteY], against the current
+     * centre — one rounded pixel per axis, inside [xWindow]/[yWindow].
+     */
+    fun commitOffset(
+        absoluteX: Double,
+        absoluteY: Double,
+        centerX: Double,
+        centerY: Double,
+        xWindow: ClosedFloatingPointRange<Double>,
+        yWindow: ClosedFloatingPointRange<Double>,
+    ): Pair<Double, Double> = Pair(
+        commit(offsetFromAbsolute(absoluteX, centerX), xWindow),
+        commit(offsetFromAbsolute(absoluteY, centerY), yWindow),
+    )
+
+    /** The offset a drag commits for the **centre** itself: absolute, `0..span`. */
+    fun commitCenter(
+        absoluteX: Double,
+        absoluteY: Double,
+        xWindow: ClosedFloatingPointRange<Double>,
+        yWindow: ClosedFloatingPointRange<Double>,
+    ): Pair<Double, Double> = Pair(commit(absoluteX, xWindow), commit(absoluteY, yWindow))
+
+    /**
+     * The draw/hit box of one element: a [width]×[height] px rectangle centred
+     * on its anchor. Centred because a label the owner drags should follow the
+     * finger at its middle; the anchor's true alignment on the unit (left/top
+     * for most text rows) belongs to the firmware's drawing, which this canvas
+     * simulates as a handle, not a copy.
+     */
+    fun rect(absoluteX: Double, absoluteY: Double, width: Double, height: Double): RectPx =
+        RectPx(absoluteX - width / 2.0, absoluteY - height / 2.0, width, height)
+
+    /**
+     * The schematic handle size for an element id, in device px, as a table
+     * rather than a computation — these are what the boxes need to look like to
+     * read like the dashboard and stay finger-sized, not measured values (see
+     * the class note). An id the table does not know (a future firmware
+     * element) falls back to the default instead of drawing a zero-size box
+     * nobody can tap.
+     */
+    fun footprint(elementId: String): Pair<Double, Double> = when (elementId) {
+        LayoutElements.CENTER_ID -> CENTER_FOOTPRINT_W to CENTER_FOOTPRINT_H
+        "speed" -> 140.0 to 110.0
+        "speedUnit" -> 64.0 to 24.0
+        "speedSource" -> 24.0 to 24.0
+        "clock" -> 92.0 to 30.0
+        "date" -> 92.0 to 20.0
+        "odo" -> 96.0 to 20.0
+        "sat" -> 44.0 to 20.0
+        "tmr" -> 76.0 to 20.0
+        "bat" -> 32.0 to 20.0
+        "avgSpeed" -> 76.0 to 24.0
+        "maxSpeed" -> 76.0 to 24.0
+        "avgKml" -> 76.0 to 24.0
+        "instKml" -> 76.0 to 24.0
+        "fuelLtrs" -> 64.0 to 24.0
+        "signature" -> 84.0 to 16.0
+        "fps" -> 44.0 to 16.0
+        "ghost" -> 64.0 to 24.0
+        "ble" -> 22.0 to 22.0
+        "weather" -> 96.0 to 48.0
+        "barLeft" -> 12.0 to 140.0
+        "barRight" -> 12.0 to 140.0
+        else -> DEFAULT_FOOTPRINT_W to DEFAULT_FOOTPRINT_H
+    }
+
+    /** An axis-aligned box in device px — [rect]'s answer, free of Compose. */
+    data class RectPx(val left: Double, val top: Double, val width: Double, val height: Double) {
+        val right: Double get() = left + width
+        val bottom: Double get() = top + height
+
+        /** Does the point (device px) fall inside, edges included? */
+        fun contains(x: Double, y: Double): Boolean =
+            x in left..right && y in top..bottom
+    }
+}
