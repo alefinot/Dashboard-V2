@@ -223,6 +223,11 @@ private fun CanvasElementBox(
     // rest rest their top on it. Draw the handle the same way or the whole
     // dashboard reads shifted by half a box against the real screen.
     val (anchorX, anchorY) = LayoutSimGeometry.anchor(element.id)
+    // The DS-digit clock/date rows paint their box top above the anchor line by
+    // the font's ascender clear-gap (see [LayoutSimGeometry.clearOffsetY]); the
+    // rest sit at 0. The handle has to hang the same way or those two read ~20 px
+    // low against the unit even though their X is exact.
+    val clearY = LayoutSimGeometry.clearOffsetY(element.id)
 
     val hidden = LayoutElements.hiddenNow(element, state) == true
     val shape = RoundedCornerShape(4.dp)
@@ -240,7 +245,7 @@ private fun CanvasElementBox(
         LayoutSimGeometry.AnchorY.TOP -> 0.dp
         LayoutSimGeometry.AnchorY.CENTER -> heightDp / 2
         LayoutSimGeometry.AnchorY.BOTTOM -> heightDp
-    }
+    } + (clearY * scale).dp
 
     Box(
         contentAlignment = Alignment.Center,

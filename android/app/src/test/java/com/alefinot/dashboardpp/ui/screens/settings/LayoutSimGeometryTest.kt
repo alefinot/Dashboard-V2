@@ -148,6 +148,24 @@ class LayoutSimGeometryTest {
         assertEquals(95.0, r.top, 1e-9)
     }
 
+    @Test
+    fun clockAndDateHangTheirBoxAboveTheAnchorByTheClearGap() {
+        // `src/ui.cpp`: `timeClearOfsY = min(min(-18, digitTY1), ty1_sep_t) - 4`,
+        // and the debug box top = `timeY + timeClearOfsY + 2` = `anchorY - 22`
+        // (date's `ty1_sep` differs by 2). Measured off a SHOW_ELEMENT_BOUNDS
+        // frame of the real face, the clock box top sits at 10 when its anchor
+        // is `BIG_CENTER_Y + OFFSET_BIG_TIME_Y` = 32. Everything else: 0.
+        assertEquals(-22.0, LayoutSimGeometry.clearOffsetY("clock"), 1e-9)
+        assertEquals(-20.0, LayoutSimGeometry.clearOffsetY("date"), 1e-9)
+        assertEquals(0.0, LayoutSimGeometry.clearOffsetY("speed"), 1e-9)
+        assertEquals(0.0, LayoutSimGeometry.clearOffsetY("signature"), 1e-9)
+        // rectFor folds the gap into the top the canvas draws.
+        assertEquals(10.0, LayoutSimGeometry.rectFor("clock", 350.0, 32.0, 130.0, 33.0).top, 1e-9)
+        assertEquals(15.0, LayoutSimGeometry.rectFor("date", 100.0, 35.0, 142.0, 35.0).top, 1e-9)
+        // The bottom-anchored odometer is unaffected by a 0 gap.
+        assertEquals(254.0, LayoutSimGeometry.rectFor("odo", 262.0, 286.0, 196.0, 32.0).top, 1e-9)
+    }
+
     // ---- the schematic table ---------------------------------------------------
 
     @Test

@@ -153,6 +153,30 @@ object LayoutSimGeometry {
     enum class AnchorY { TOP, CENTER, BOTTOM }
 
     /**
+     * How far the drawn box's **top** sits above the `BIG_CENTER_Y + OFFSET_*`
+     * anchor line, in device px — a negative number means the box hangs *up*.
+     *
+     * Only the two big DS-DIGIT rows do this: `src/ui.cpp` computes
+     * `timeClearOfsY = min(min(-18, digitTY1), ty1_sep_t) - 4` and draws the
+     * element (and its `SHOW_ELEMENT_BOUNDS` box) at `timeY + timeClearOfsY + 2`
+     * = `anchorY + (min term) - 2`, because the seven-segment glyphs have an
+     * ascender that clears the baseline the offset names. Measured off a
+     * `SHOW_ELEMENT_BOUNDS` frame of the real face: the clock box top lands 22 px
+     * above `240 + OFFSET_BIG_TIME_Y`, the date box 20 px above its anchor (their
+     * `ty1_sep` differ by the 2 px). Every other row — signature, speed, the KML
+     * / fuel / battery numbers — rests its top on the anchor, so it is 0.
+     *
+     * Ignoring this drew the clock and date handles ~20 px too low against the
+     * unit, the one placement error the on-screen diff caught after every anchor
+     * was otherwise confirmed correct.
+     */
+    fun clearOffsetY(elementId: String): Double = when (elementId) {
+        "clock" -> -22.0
+        "date" -> -20.0
+        else -> 0.0
+    }
+
+    /**
      * The draw/hit box of one element: a [width]×[height] px rectangle placed so
      * its anchor edge/cross lands on (`absoluteX`, [absoluteY]), per [anchorX]/
      * [anchorY]. This is the single rule the canvas draws through and the test
@@ -165,6 +189,7 @@ object LayoutSimGeometry {
         height: Double,
         anchorX: AnchorX = AnchorX.CENTER,
         anchorY: AnchorY = AnchorY.TOP,
+        yClearOffset: Double = 0.0,
     ): RectPx {
         val left = when (anchorX) {
             AnchorX.LEFT -> absoluteX
@@ -174,11 +199,11 @@ object LayoutSimGeometry {
             AnchorY.TOP -> absoluteY
             AnchorY.CENTER -> absoluteY - height / 2.0
             AnchorY.BOTTOM -> absoluteY - height
-        }
+        } + yClearOffset
         return RectPx(left, top, width, height)
     }
 
-    /** The draw/hit box of [elementId] at its anchor — [anchor] and [rect], joined. */
+    /** The draw/hit box of [elementId] at its anchor — [anchor], [clearOffsetY], [rect], joined. */
     fun rectFor(
         elementId: String,
         absoluteX: Double,
@@ -187,7 +212,7 @@ object LayoutSimGeometry {
         height: Double,
     ): RectPx {
         val (ax, ay) = anchor(elementId)
-        return rect(absoluteX, absoluteY, width, height, ax, ay)
+        return rect(absoluteX, absoluteY, width, height, ax, ay, clearOffsetY(elementId))
     }
 
     /**
