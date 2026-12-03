@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -217,14 +218,21 @@ private fun CanvasElementBox(
     // Off reads as a ghosted outline: same box, dimmer line, no fill glow.
     val lineColor = if (hidden) HudColors.TextDim.copy(alpha = 0.4f) else HudColors.Cyan.copy(alpha = 0.8f)
 
+    // The anchor in canvas *pixels*: `previewX` is device px, `scale` is
+    // canvas dp per device px, and `IntOffset` below wants canvas dp × screen
+    // density. Mixing those units once puts every box up and left of where the
+    // firmware draws it (caught on the bench, 2026-12-03).
+    val density = LocalDensity.current
+    val canvasPxPerDevicePx = scale * density.density
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(widthDp, heightDp)
             .offset {
                 IntOffset(
-                    (previewX * scale).roundToInt() - widthDp.roundToPx() / 2,
-                    (previewY * scale).roundToInt() - heightDp.roundToPx() / 2,
+                    (previewX * canvasPxPerDevicePx).roundToInt() - widthDp.roundToPx() / 2,
+                    (previewY * canvasPxPerDevicePx).roundToInt() - heightDp.roundToPx() / 2,
                 )
             }
             .background(
