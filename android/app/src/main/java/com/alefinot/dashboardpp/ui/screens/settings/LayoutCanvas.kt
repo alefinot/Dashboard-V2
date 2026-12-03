@@ -249,8 +249,11 @@ private fun CanvasElementBox(
                 )
             },
     ) {
+        // The centre's name does not fit its knob, and does not need to: the
+        // crosshair says "everything hangs off me", and the list below the
+        // canvas still spells the element out in words.
         Text(
-            element.label,
+            if (isCenter) "+" else element.label,
             style = HudeCfgNote(),
             color = if (hidden) HudColors.TextDim.copy(alpha = 0.5f) else HudColors.TextPrimary,
             maxLines = 1,
