@@ -120,14 +120,75 @@ object LayoutSimGeometry {
     ): Pair<Double, Double> = Pair(commit(absoluteX, xWindow), commit(absoluteY, yWindow))
 
     /**
-     * The draw/hit box of one element: a [width]×[height] px rectangle centred
-     * on its anchor. Centred because a label the owner drags should follow the
-     * finger at its middle; the anchor's true alignment on the unit (left/top
-     * for most text rows) belongs to the firmware's drawing, which this canvas
-     * simulates as a handle, not a copy.
+     * Where the firmware's `BIG_CENTER + OFFSET_*` number sits **on** the drawn
+     * box, per axis — read straight from the `SHOW_ELEMENT_BOUNDS` overlay in
+     * `src/ui.cpp`, which is the only authority on it:
+     *
+     * - **X** is centre (`applyAlign(..., elementW, ALIGN_CENTER)` → `anchorX - w/2`)
+     *   for every element except the BLE badge (`bleX` at 911) and the two side
+     *   bars (`barX - 2` at 1358), which sit at their stored number — left.
+     * - **Y** is the box top (`top = anchorY - 2`: speed 1171, unit 826, sig 838,
+     *   sat 1571, tmr 1629, bars 1358) for almost everything; the odometer hangs
+     *   **up** off its anchor (`odoY = anchorY - h_odo_max - ds15_refY1` at 2215 →
+     *   the anchor is the box bottom); and the weather card is **centred**
+     *   (`wy = anchorY - ch/2` at 2122). The centre knob is the pivot itself, so
+     *   it is centred on the absolute point.
+     *
+     * Getting this wrong in either axis shifts the whole dashboard by half a box
+     * — which is what the on-screen comparison caught.
      */
-    fun rect(absoluteX: Double, absoluteY: Double, width: Double, height: Double): RectPx =
-        RectPx(absoluteX - width / 2.0, absoluteY - height / 2.0, width, height)
+    fun anchor(elementId: String): Pair<AnchorX, AnchorY> = when (elementId) {
+        LayoutElements.CENTER_ID -> AnchorX.CENTER to AnchorY.CENTER
+        "ble" -> AnchorX.LEFT to AnchorY.TOP
+        "barLeft", "barRight" -> AnchorX.LEFT to AnchorY.TOP
+        "odo" -> AnchorX.CENTER to AnchorY.BOTTOM
+        "weather" -> AnchorX.CENTER to AnchorY.CENTER
+        else -> AnchorX.CENTER to AnchorY.TOP
+    }
+
+    /** Which edge/cross of the drawn box the anchor number names, on the X axis. */
+    enum class AnchorX { LEFT, CENTER }
+
+    /** Which edge/cross of the drawn box the anchor number names, on the Y axis. */
+    enum class AnchorY { TOP, CENTER, BOTTOM }
+
+    /**
+     * The draw/hit box of one element: a [width]×[height] px rectangle placed so
+     * its anchor edge/cross lands on (`absoluteX`, [absoluteY]), per [anchorX]/
+     * [anchorY]. This is the single rule the canvas draws through and the test
+     * pins — so the schematic box and the firmware's real box cannot drift apart.
+     */
+    fun rect(
+        absoluteX: Double,
+        absoluteY: Double,
+        width: Double,
+        height: Double,
+        anchorX: AnchorX = AnchorX.CENTER,
+        anchorY: AnchorY = AnchorY.TOP,
+    ): RectPx {
+        val left = when (anchorX) {
+            AnchorX.LEFT -> absoluteX
+            AnchorX.CENTER -> absoluteX - width / 2.0
+        }
+        val top = when (anchorY) {
+            AnchorY.TOP -> absoluteY
+            AnchorY.CENTER -> absoluteY - height / 2.0
+            AnchorY.BOTTOM -> absoluteY - height
+        }
+        return RectPx(left, top, width, height)
+    }
+
+    /** The draw/hit box of [elementId] at its anchor — [anchor] and [rect], joined. */
+    fun rectFor(
+        elementId: String,
+        absoluteX: Double,
+        absoluteY: Double,
+        width: Double,
+        height: Double,
+    ): RectPx {
+        val (ax, ay) = anchor(elementId)
+        return rect(absoluteX, absoluteY, width, height, ax, ay)
+    }
 
     /**
      * The schematic handle size for an element id, in device px, as a table

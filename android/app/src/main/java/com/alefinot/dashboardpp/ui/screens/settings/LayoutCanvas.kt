@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -36,7 +35,6 @@ import com.alefinot.dashboardpp.ui.components.HudToggle
 import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.screens.settings.ConfigStore.SettingsState
-import kotlin.math.roundToInt
 
 /**
  * The UI Layout group drawn as the screen it configures — the drag half of the
@@ -218,29 +216,37 @@ private fun CanvasElementBox(
         ?: footH
     val widthDp = (widthPx * scale).dp.coerceAtLeast(28.dp)
     val heightDp = (heightPx * scale).dp.coerceAtLeast(22.dp)
+    // Where the anchor sits on *this* box, in device px. The firmware names a
+    // corner/edge, not a centre (see [LayoutSimGeometry.anchor]): the bars and
+    // BLE badge start at the anchor (left), the odometer hangs up off it
+    // (bottom), the centre knob and weather card straddle it (centre), and the
+    // rest rest their top on it. Draw the handle the same way or the whole
+    // dashboard reads shifted by half a box against the real screen.
+    val (anchorX, anchorY) = LayoutSimGeometry.anchor(element.id)
 
     val hidden = LayoutElements.hiddenNow(element, state) == true
     val shape = RoundedCornerShape(4.dp)
     // Off reads as a ghosted outline: same box, dimmer line, no fill glow.
     val lineColor = if (hidden) HudColors.TextDim.copy(alpha = 0.4f) else HudColors.Cyan.copy(alpha = 0.8f)
 
-    // The anchor in canvas *pixels*: `previewX` is device px, `scale` is
-    // canvas dp per device px, and `IntOffset` below wants canvas dp × screen
-    // density. Mixing those units once puts every box up and left of where the
-    // firmware draws it (caught on the bench, 2026-12-03).
-    val density = LocalDensity.current
-    val canvasPxPerDevicePx = scale * density.density
+    // The anchor in canvas *dp*: `previewX`/`previewY` are device px and `scale`
+    // is canvas dp per device px, so the product is dp. The box's own corner is
+    // then nudged off the anchor by whatever fraction of itself the firmware's
+    // anchor names — half the width when centred, none when left, the full
+    // height when the element hangs up off the anchor.
+    val leftDp = (previewX * scale).dp -
+        (if (anchorX == LayoutSimGeometry.AnchorX.LEFT) 0.dp else widthDp / 2)
+    val topDp = (previewY * scale).dp - when (anchorY) {
+        LayoutSimGeometry.AnchorY.TOP -> 0.dp
+        LayoutSimGeometry.AnchorY.CENTER -> heightDp / 2
+        LayoutSimGeometry.AnchorY.BOTTOM -> heightDp
+    }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(widthDp, heightDp)
-            .offset {
-                IntOffset(
-                    (previewX * canvasPxPerDevicePx).roundToInt() - widthDp.roundToPx() / 2,
-                    (previewY * canvasPxPerDevicePx).roundToInt() - heightDp.roundToPx() / 2,
-                )
-            }
+            .offset { IntOffset(leftDp.roundToPx(), topDp.roundToPx()) }
             .background(
                 if (hidden) Color(0x08FFFFFF) else HudColors.Cyan.copy(alpha = 0.08f),
                 shape,

@@ -1,5 +1,7 @@
 package com.alefinot.dashboardpp.ui.screens.settings
 
+import com.alefinot.dashboardpp.ui.screens.settings.LayoutSimGeometry.AnchorX
+import com.alefinot.dashboardpp.ui.screens.settings.LayoutSimGeometry.AnchorY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,15 +105,47 @@ class LayoutSimGeometryTest {
     // ---- the hit box -----------------------------------------------------------
 
     @Test
-    fun rectCentresTheHandleOnTheAnchor() {
+    fun rectPlacesTheHandleByItsAnchor() {
+        // The centre/relative default the drag path uses is centre-X, top-Y: the
+        // box hangs *down* from its anchor the way the firmware draws it, so the
+        // left edge is anchorX - w/2 but the top edge *is* the anchor.
         val r = LayoutSimGeometry.rect(347.0, 69.0, 140.0, 110.0)
         assertEquals(277.0, r.left, 1e-9)
-        assertEquals(14.0, r.top, 1e-9)
+        assertEquals(69.0, r.top, 1e-9)
         assertEquals(417.0, r.right, 1e-9)
-        assertEquals(124.0, r.bottom, 1e-9)
-        assertTrue(r.contains(347.0, 69.0))
-        assertTrue("edges count as inside", r.contains(277.0, 14.0))
-        assertFalse(r.contains(276.0, 69.0))
+        assertEquals(179.0, r.bottom, 1e-9)
+        assertTrue("the anchor sits on the top edge", r.contains(347.0, 69.0))
+
+        // Each corner case of the anchor map.
+        val left = LayoutSimGeometry.rect(10.0, 95.0, 12.0, 140.0, AnchorX.LEFT, AnchorY.TOP)
+        assertEquals(10.0, left.left, 1e-9)
+        assertEquals(95.0, left.top, 1e-9)
+        val bottom = LayoutSimGeometry.rect(240.0, 160.0, 96.0, 20.0, AnchorX.CENTER, AnchorY.BOTTOM)
+        assertEquals(192.0, bottom.left, 1e-9)
+        assertEquals(140.0, bottom.top, 1e-9)
+        val centered = LayoutSimGeometry.rect(240.0, 160.0, 96.0, 48.0, AnchorX.CENTER, AnchorY.CENTER)
+        assertEquals(192.0, centered.left, 1e-9)
+        assertEquals(136.0, centered.top, 1e-9)
+    }
+
+    @Test
+    fun anchorMapMatchesTheFirmwareDebugBoxes() {
+        // `src/ui.cpp`: bars start at `barX` (1358) and the BLE badge at `bleX`
+        // (911) → left; the odometer hangs up off its anchor (2215) → bottom;
+        // the weather card straddles it (2122) and the centre knob is the pivot
+        // → centre; every other text row rests its top on `anchorY - 2` → top.
+        assertEquals(AnchorX.CENTER to AnchorY.TOP, LayoutSimGeometry.anchor("speed"))
+        assertEquals(AnchorX.CENTER to AnchorY.TOP, LayoutSimGeometry.anchor("clock"))
+        assertEquals(AnchorX.LEFT to AnchorY.TOP, LayoutSimGeometry.anchor("ble"))
+        assertEquals(AnchorX.LEFT to AnchorY.TOP, LayoutSimGeometry.anchor("barLeft"))
+        assertEquals(AnchorX.LEFT to AnchorY.TOP, LayoutSimGeometry.anchor("barRight"))
+        assertEquals(AnchorX.CENTER to AnchorY.BOTTOM, LayoutSimGeometry.anchor("odo"))
+        assertEquals(AnchorX.CENTER to AnchorY.CENTER, LayoutSimGeometry.anchor("weather"))
+        assertEquals(AnchorX.CENTER to AnchorY.CENTER, LayoutSimGeometry.anchor(LayoutElements.CENTER_ID))
+        // rectFor is the (id → anchor → rect) join the canvas draws through.
+        val r = LayoutSimGeometry.rectFor("barLeft", 10.0, 95.0, 12.0, 140.0)
+        assertEquals(10.0, r.left, 1e-9)
+        assertEquals(95.0, r.top, 1e-9)
     }
 
     // ---- the schematic table ---------------------------------------------------
