@@ -191,15 +191,21 @@ private fun CanvasElementBox(
 ) {
     val xy = element.items.firstOrNull { it.kind == ValueKind.XY } ?: return
     val offset = offsetOf(state, xy)
+    // The centre and both side bars are absolute screen points on the unit
+    // (`src/ui.cpp`); everything else hangs off the centre at `center + offset`.
+    val isAbsolute = LayoutElements.isAbsolute(element.id)
     val isCenter = element.id == LayoutElements.CENTER_ID
-    val absoluteX = if (isCenter) centerX else LayoutSimGeometry.absolute(centerX, offset.first)
-    val absoluteY = if (isCenter) centerY else LayoutSimGeometry.absolute(centerY, offset.second)
+    val absoluteX = if (isAbsolute) offset.first else LayoutSimGeometry.absolute(centerX, offset.first)
+    val absoluteY = if (isAbsolute) offset.second else LayoutSimGeometry.absolute(centerY, offset.second)
 
-    // Live preview: the pre-drag anchor plus the finger's delta (and the
-    // centre's, when *it* is being dragged). Raw, not clamped — the commit
-    // clamps; watching the box ride the finger exactly is the point.
-    val previewX = absoluteX + (centerDrag.x + dragDelta.x) / scale
-    val previewY = absoluteY + (centerDrag.y + dragDelta.y) / scale
+    // Live preview: the pre-drag anchor plus the finger's delta — plus the
+    // centre's own delta *only* for a relative element, since an absolute box
+    // does not move when the centre moves. Raw, not clamped: the commit clamps,
+    // and watching the box ride the finger exactly is the point.
+    val followCenterX = if (isAbsolute) 0f else centerDrag.x
+    val followCenterY = if (isAbsolute) 0f else centerDrag.y
+    val previewX = absoluteX + (followCenterX + dragDelta.x) / scale
+    val previewY = absoluteY + (followCenterY + dragDelta.y) / scale
 
     val (footW, footH) = LayoutSimGeometry.footprint(element.id)
     // An element with real size rows (weather, the bars) is drawn at them;
@@ -289,9 +295,9 @@ private fun offsetOf(state: SettingsState, xy: SchemaItem): Pair<Double, Double>
  * Turn a released drag into one committed row: the finger's canvas delta
  * becomes a device-px move of the anchor, [LayoutSimGeometry.commit] makes it
  * a whole pixel inside the axis window, and [ConfigStore.edit] writes the
- * `xy` pair once through its debounce. A drag of the centre commits the
- * absolute point; everything else commits the offset against the centre — the
- * two rules of [LayoutSimGeometry], not two copies of them.
+ * `xy` pair once through its debounce. An absolute element (the centre, the
+ * two side bars) commits its screen point; everything else commits the offset
+ * against the centre — the two rules of [LayoutSimGeometry], not two copies.
  */
 private fun commitDrag(
     element: LayoutElement,
@@ -304,19 +310,22 @@ private fun commitDrag(
 ) {
     val xy = element.items.firstOrNull { it.kind == ValueKind.XY } ?: return
     val (x, y) = offsetOf(state, xy)
-    val absoluteX = if (element.id == LayoutElements.CENTER_ID) {
+    val isAbsolute = LayoutElements.isAbsolute(element.id)
+    val absoluteX = if (isAbsolute) {
         x + delta.x / scale
     } else {
         LayoutSimGeometry.absolute(centerX, x) + delta.x / scale
     }
-    val absoluteY = if (element.id == LayoutElements.CENTER_ID) {
+    val absoluteY = if (isAbsolute) {
         y + delta.y / scale
     } else {
         LayoutSimGeometry.absolute(centerY, y) + delta.y / scale
     }
     val xWindow = LayoutElements.axisWindow(element.id, xy, state, xAxis = true)
     val yWindow = LayoutElements.axisWindow(element.id, xy, state, xAxis = false)
-    val committed = if (element.id == LayoutElements.CENTER_ID) {
+    // An absolute element's window is already `0..span` (see [axisWindow]), so
+    // commitCenter's "commit the point as-is" is exactly right for the bars too.
+    val committed = if (isAbsolute) {
         LayoutSimGeometry.commitCenter(absoluteX, absoluteY, xWindow, yWindow)
     } else {
         LayoutSimGeometry.commitOffset(absoluteX, absoluteY, centerX, centerY, xWindow, yWindow)

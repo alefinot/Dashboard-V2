@@ -33,6 +33,22 @@ object LayoutElements {
     /** The element whose position is absolute on the screen rather than an offset. */
     const val CENTER_ID = "center"
 
+    /** The two side bars: their `SIDEBAR_*_X/Y` rows are absolute, like the centre. */
+    const val BAR_LEFT_ID = "barLeft"
+    const val BAR_RIGHT_ID = "barRight"
+
+    /**
+     * Whether an element's `xy` row is an **absolute** screen point rather than an
+     * offset against the centre. The firmware draws the centre and both side bars
+     * at their stored number directly (`src/ui.cpp`: `barX = SIDEBAR_LEFT_X` at
+     * 1304, drawn at 1319; `SIDEBAR_RIGHT_X` at 1367), while every other element
+     * sits at `BIG_CENTER + OFFSET_*`. Only these three ids are absolute; the
+     * canvas, the slider window and the summary word all read this one rule so the
+     * faces can never disagree about where a bar actually lives.
+     */
+    fun isAbsolute(elementId: String): Boolean =
+        elementId == CENTER_ID || elementId == BAR_LEFT_ID || elementId == BAR_RIGHT_ID
+
     /** The two fallback edges of the unit's panel, from `DISPLAY_WIDTH`/`_HEIGHT` defaults. */
     const val FALLBACK_WIDTH = 480.0
     const val FALLBACK_HEIGHT = 320.0
@@ -106,7 +122,11 @@ object LayoutElements {
             val x = (view.value as? Number)?.toDouble()
             val y = (view.yValue as? Number)?.toDouble()
             if (x != null && y != null) {
-                val word = if (element.id == CENTER_ID) "center" else "offset"
+                val word = when {
+                    element.id == CENTER_ID -> "center"
+                    isAbsolute(element.id) -> "at"
+                    else -> "offset"
+                }
                 parts += "$word ${x.toInt()} / ${y.toInt()}"
             }
         }
@@ -208,7 +228,7 @@ object LayoutElements {
         val span = if (xAxis) w else h
         val bandLo = (if (xAxis) item.min else item.minY) ?: Double.NEGATIVE_INFINITY
         val bandHi = (if (xAxis) item.max else item.maxY) ?: Double.POSITIVE_INFINITY
-        val raw = if (elementId == CENTER_ID) 0.0..span else -span / 2.0..span / 2.0
+        val raw = if (isAbsolute(elementId)) 0.0..span else -span / 2.0..span / 2.0
         val lo = maxOf(raw.start, bandLo)
         val hi = minOf(raw.endInclusive, bandHi)
         return if (lo <= hi) lo..hi else raw.start..raw.start

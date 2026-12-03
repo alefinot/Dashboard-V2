@@ -141,7 +141,11 @@ class LayoutElementsTest {
             "SIDEBAR_LEFT_BAR_WIDTH" to 12L,
             "SIDEBAR_LEFT_BAR_HEIGHT" to 140L,
         )
-        assertEquals("offset 10 / 95 · 12x140", LayoutElements.summary(left, leftState))
+        // The bars are absolute on the unit (`barX = SIDEBAR_LEFT_X`), so the
+        // summary says "at", not "offset" — it is a screen point, not a move off
+        // the centre. Each bar reports its own size; one bar's numbers never
+        // leak into the other's.
+        assertEquals("at 10 / 95 · 12x140", LayoutElements.summary(left, leftState))
         assertNull(LayoutElements.summary(right, leftState))
     }
 
@@ -278,6 +282,15 @@ class LayoutElementsTest {
         val centerPos = center.items.first { it.kind == ValueKind.XY }
         window = LayoutElements.axisWindow("center", centerPos, state(), xAxis = true)
         assertEquals(0.0..480.0, window)
+
+        // So do the two side bars: `SIDEBAR_*_X/Y` are absolute screen points on
+        // the unit, so their window spans the panel, not half a screen each way.
+        val barLeft = elements.first { it.id == "barLeft" }
+        val barLeftPos = barLeft.items.first { it.kind == ValueKind.XY }
+        window = LayoutElements.axisWindow("barLeft", barLeftPos, state(), xAxis = true)
+        assertEquals(0.0..480.0, window)
+        window = LayoutElements.axisWindow("barLeft", barLeftPos, state(), xAxis = false)
+        assertEquals(0.0..320.0, window)
 
         // A read that says the panel is 320x480 moves the window with it.
         val portrait = state("DISPLAY_WIDTH" to 320, "DISPLAY_HEIGHT" to 480)
