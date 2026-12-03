@@ -406,7 +406,8 @@ private fun Control(
  *
  * No box around it and no `+`/`-` beside it (maintainer's order, 2026-11-16): the figure
  * itself is the control — one tap puts the caret in it, the keyboard comes up on the row,
- * `Done` commits. It is drawn in the page's shared value column, [SettingsValueSlot], and
+ * and `Done` or simply tapping off the row commits it (a tap-outside closes the keyboard
+ * without the confirm key, so the typed figure is applied on focus loss rather than lost). It is drawn in the page's shared value column, [SettingsValueSlot], and
  * centred in it, so every figure on the page lines up on one line regardless of how long
  * its own band's numbers are or what the row leads with.
  *
@@ -443,6 +444,9 @@ private fun NumberControl(
         keyboardType = if (item.kind == ValueKind.INT) KeyboardType.Number else KeyboardType.Decimal,
         imeAction = ImeAction.Done,
         onDone = commit,
+        // Tapping off the row closes the keyboard without `Done`; commit the typed figure then
+        // instead of letting the draft re-seed from the confirmed value and vanish.
+        onBlur = commit,
     )
 }
 
@@ -571,6 +575,19 @@ private fun SliderControl(
     var text by remember(item.key, box) {
         mutableStateOf(if (box == null) "" else renderNumber(draft, decimals))
     }
+    // The single commit path for a typed figure: clamp it into the row's own window (the same
+    // window a drag cannot leave), show the clamped figure at once instead of arguing with the
+    // echo, and write it only if it differs from what the unit holds. Shared by `Done` and
+    // `onBlur` so a tap off the row applies the value just like the keyboard's confirm key.
+    val commitTyped: () -> Unit = {
+        val parsed = text.trim().replace(',', '.').toDoubleOrNull()
+        if (parsed != null) {
+            val clamped = parsed.coerceIn(lo, top)
+            draft = clamped
+            text = renderNumber(clamped, decimals)
+            if (clamped != (box as? Number)?.toDouble()) onCommit(clamped)
+        }
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         // In the wide shape the row is a fixed 250 dp because an unweighted child that fills
@@ -612,16 +629,8 @@ private fun SliderControl(
                 KeyboardType.Decimal
             },
             imeAction = ImeAction.Done,
-            onDone = {
-                val parsed = text.trim().replace(',', '.').toDoubleOrNull() ?: return@HudInput
-                // Typed values are clamped into the row's own window, the same window a drag
-                // cannot leave, and the field shows the clamped figure at once instead of
-                // arguing with the echo.
-                val clamped = parsed.coerceIn(lo, top)
-                draft = clamped
-                text = renderNumber(clamped, decimals)
-                if (clamped != (box as? Number)?.toDouble()) onCommit(clamped)
-            },
+            onDone = commitTyped,
+            onBlur = commitTyped,
         )
     }
 }
@@ -644,6 +653,10 @@ private fun ColorControl(
     onCommit: (String) -> Unit,
 ) {
     var hex by remember(item.key, box) { mutableStateOf(box?.toString().orEmpty()) }
+    // One commit path for the typed hex, shared by the keyboard's `Done` and by focus loss:
+    // write the normalised colour only when it parses, so a half-typed value is left alone
+    // and re-seeds from the stored one rather than committing garbage.
+    val commitHex: () -> Unit = { parseHex(hex)?.let { onCommit(normalizeHex(hex)) } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.widthIn(max = if (wide) 420.dp else Dp.Infinity)
@@ -662,7 +675,8 @@ private fun ColorControl(
             modifier = Modifier.width(SettingsValueSlot).padding(start = 6.dp),
             style = HudInputStyle.BARE,
             textAlign = TextAlign.Center,
-            onDone = { parseHex(hex)?.let { onCommit(normalizeHex(hex)) } },
+            onDone = commitHex,
+            onBlur = commitHex,
         )
         for (preset in COLOR_PRESETS) {
             Box(

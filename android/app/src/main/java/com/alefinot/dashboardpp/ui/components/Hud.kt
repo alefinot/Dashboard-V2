@@ -409,6 +409,18 @@ fun HudInput(
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Done,
     onDone: () -> Unit = {},
+    /**
+     * Fired on the **focused → unfocused edge** only — when the field lets go, whether the
+     * keyboard closed on Back, `ClearFocusOnTapOutside` released focus for a tap on rows or
+     * empty space, or another field took focus.
+     *
+     * A field that keeps its own typed draft (a bare number the row commits only on `Done`)
+     * would otherwise lose that draft the moment the keyboard goes away without the confirm
+     * key: the draft is re-seeded from the confirmed value and the edit vanishes silently.
+     * `onBlur` is the same commit `onDone` runs, so tapping outside applies what was typed
+     * instead of discarding it. It never fires on the initial unfocused composition.
+     */
+    onBlur: () -> Unit = {},
     /** `.search-icon`: an 18dp glyph at the field's left edge, never part of the text. */
     leading: (@Composable () -> Unit)? = null,
     /**
@@ -499,7 +511,15 @@ fun HudInput(
                 val r = coords.boundsInRoot()
                 if (ownRect.value != r) ownRect.value = r
             }
-            .onFocusEvent { state -> focused = state.isFocused },
+            .onFocusEvent { state ->
+                // Commit the draft on the focused → unfocused edge only. A field that holds a
+                // local draft (a bare number committed on `Done`) loses it to a tap-outside or
+                // Back if nothing fires here, because the draft is then re-seeded from the
+                // confirmed value. `was && !isFocused` never fires on the first composition.
+                val was = focused
+                focused = state.isFocused
+                if (was && !state.isFocused) onBlur()
+            },
         decorationBox = { inner ->
             Box(
                 Modifier.fillMaxWidth()
