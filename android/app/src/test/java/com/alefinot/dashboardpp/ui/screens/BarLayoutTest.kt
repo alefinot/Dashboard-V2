@@ -8,6 +8,7 @@ import com.alefinot.dashboardpp.ui.components.contourPoints
 import com.alefinot.dashboardpp.ui.components.signedArea
 import com.alefinot.dashboardpp.ui.components.subpaths
 import com.alefinot.dashboardpp.ui.components.vertices
+import kotlin.math.absoluteValue
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -263,23 +264,28 @@ class BarLayoutTest {
     }
 
     /**
-     * The EDIT pencil (see [HudIcons.Edit]) is a solid silhouette. It carries no interior hole on
-     * purpose â€” at the card corner's ~18 dp a ferrule band and a lead dot are the mush the glyph set
-     * exists to avoid â€” so what is pinned is that it is one closed body, on the shared 24 grid,
-     * pointing to the lower-left.
+     * The EDIT pen (see [HudIcons.Edit]) is a fountain pen, not the pencil pentagon it started as
+     * (maintainer's order, 2026-12-08). It carries no interior hole on purpose — at the card
+     * corner's ~18 dp anything finer than the band gap and the nib slit is the mush the glyph set
+     * exists to avoid — so what is pinned is that it is three closed solid bodies (barrel and the
+     * nib's two slit-split halves), on the shared 24 grid, pointing to the lower-left.
      */
     @Test
-    fun `the edit glyph is one solid pencil on the shared grid`() {
+    fun `the edit glyph is a solid pen on the shared grid`() {
         assertEquals(24f, HudIcons.Edit.viewportWidth, 0f)
         assertEquals(24f, HudIcons.Edit.viewportHeight, 0f)
         val body = subpaths(HudIcons.EditData)
-        assertEquals("a pencil is one closed silhouette", 1, body.size)
-        val pts = vertices(body.first())
-        assertEquals("flat eraser end, two barrel sides, a pointed tip", 5, pts.size)
+        assertEquals("a pen is a barrel and two nib halves", 3, body.size)
+        val pts = body.flatMap(::vertices)
         assertTrue("the mark runs off the 24-unit grid", pts.all { it.x in 0f..24f && it.y in 0f..24f })
-        // The tip is the leftmost vertex, and it sits low: the pencil points to the lower-left.
+        // Every body is a closed silhouette with area — a degenerate sub-path is a hairline the
+        // phone's anti-aliasing would swallow.
+        for (sub in body) {
+            assertTrue("a pen part is degenerate", signedArea(vertices(sub)).absoluteValue > 1f)
+        }
+        // The point is the leftmost vertex, and it sits low: the pen points to the lower-left.
         val tip = pts.minByOrNull { it.x }!!
-        assertTrue("the pencil does not point to the lower-left ($tip)", tip.x < 6f && tip.y > 18f)
+        assertTrue("the pen does not point to the lower-left ($tip)", tip.x < 6f && tip.y > 18f)
     }
 
 }
