@@ -264,18 +264,18 @@ class BarLayoutTest {
     }
 
     /**
-     * The EDIT pen (see [HudIcons.Edit]) is a fountain pen, not the pencil pentagon it started as
-     * (maintainer's order, 2026-12-08). It carries no interior hole on purpose — at the card
-     * corner's ~18 dp anything finer than the band gap and the nib slit is the mush the glyph set
-     * exists to avoid — so what is pinned is that it is three closed solid bodies (barrel and the
-     * nib's two slit-split halves), on the shared 24 grid, pointing to the lower-left.
+     * The EDIT pen (see [HudIcons.Edit]) is a clicky ballpoint pen (maintainer's order,
+     * 2026-12-08). It carries no interior hole on purpose — at the card corner's ~18 dp anything
+     * finer than the clicker step, the clip's gap and the cone is the mush the glyph set exists to
+     * avoid — so what is pinned is that it is two closed solid bodies (the body and its clip), on
+     * the shared 24 grid, pointing to the lower-left.
      */
     @Test
     fun `the edit glyph is a solid pen on the shared grid`() {
         assertEquals(24f, HudIcons.Edit.viewportWidth, 0f)
         assertEquals(24f, HudIcons.Edit.viewportHeight, 0f)
         val body = subpaths(HudIcons.EditData)
-        assertEquals("a pen is a barrel and two nib halves", 3, body.size)
+        assertEquals("a pen is its body and its clip", 2, body.size)
         val pts = body.flatMap(::vertices)
         assertTrue("the mark runs off the 24-unit grid", pts.all { it.x in 0f..24f && it.y in 0f..24f })
         // Every body is a closed silhouette with area — a degenerate sub-path is a hairline the

@@ -561,12 +561,13 @@ object HudIcons {
      * moved it to a corner icon on 2026-11-08 so the card itself could become the connect control.
      * An edit mark is the one glyph that means "edit" without a word, and it survives at a card
      * corner's ~18 dp because it is drawn as solid bodies — never a stroked outline, the rule the
-     * header states. Since 2026-12-08 (maintainer's order: *the pen icon looks more like a pencil,
-     * style it better*) it is a **fountain pen**, not the pencil pentagon it started as: a barrel
-     * with a flat capped end, a gap for the ferrule band, and a nib split by a slit — the three
-     * marks that say "pen" where a pencil's flat eraser end and unbroken taper said something
-     * else. Drawn diagonally with the point to the lower-left, the way every other edit
-     * affordance in this app's language shows one. Tinted by the caller.
+     * header states. Since 2026-12-08 (maintainer's order, twice in one day: first *style it
+     * better*, then *make it look like an actual clicky pen across the entire app*) it is a
+     * **clicky ballpoint pen**: a slim barrel, a stepped clicker button proud of the top, a clip
+     * riding the barrel's upper side with daylight under it, and a long cone running to the point
+     * — the marks that say "the pen from the pocket" where the old pencil pentagon's flat eraser
+     * end said something else. Drawn diagonally with the point to the lower-left, the way every
+     * other edit affordance in this app's language shows one. Tinted by the caller.
      */
     val Edit: ImageVector by lazy {
         ImageVector.Builder(
@@ -579,20 +580,19 @@ object HudIcons {
     }
 
     /**
-     * The pen's silhouette as three disjoint solid sub-paths on the 45° diagonal from the capped
-     * end (top-right) to the point (bottom-left): the **barrel** quad, then a band gap, then the
-     * **nib** as two triangles split by a slit that runs from the tip back up the nib's centre.
-     * Solid fill throughout: at ~18 dp the slit and the band are the only interior detail that
-     * still reads — the gaps are ~0.8 units (~1.6 px on the bench phone) wide, and everything
-     * finer is the mush the file header warns against.
+     * The pen's silhouette as two disjoint solid sub-paths on the 45° diagonal from the clicker
+     * (top-right) to the point (bottom-left): the **body** — clicker step, slim barrel, cone — and
+     * the **clip**, a thin bar floating 0.6 units off the barrel's upper side so the daylight
+     * under it reads even at ~18 dp. Solid fill throughout: at a card corner's size the step, the
+     * clip's gap and the cone are the only details that survive the phone's anti-aliasing, and
+     * everything finer is the mush the file header warns against.
      */
     internal val EditData: String =
-        // Barrel: capped end (flat, top-right) to the shoulder the band gap starts from.
-        "M17.56,2.76 L21.24,6.44 L12.61,15.07 L8.93,11.39 Z " +
-        // Nib, upper-left half: shoulder corner, slit edge, point.
-        "M8.15,12.59 L9.46,13.9 L4.65,19.28 Z " +
-        // Nib, lower-right half: the slit is the gap between the two halves.
-        "M11.41,15.85 L10.1,14.54 L4.73,19.34 Z"
+        // Body: clicker button, the step out to the barrel, the barrel's lower side, the cone's
+        // two edges running to the point, and back up the upper side to the other step.
+        "M18.96,3.76 L20.24,5.04 L19.67,6.73 L9.84,16.56 L4.8,19.2 L7.44,14.16 L17.27,4.33 Z " +
+        // Clip: a thin bar parallel to the barrel, its inner edge clear of the barrel's surface.
+        "M15.71,3.91 L11.75,7.87 L12.31,8.43 L16.27,4.47 Z"
 
     /**
      * A link mark for a card's corner — the connected / disconnected state, drawn twice and
