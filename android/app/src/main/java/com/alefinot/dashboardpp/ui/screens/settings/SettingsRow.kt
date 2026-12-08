@@ -655,10 +655,14 @@ private fun ColorControl(
     // chips went with them). The stored hex seeds the picker; the swatch wears it.
     val hex = box?.toString().orEmpty()
     var pickerOpen by remember(item.key) { mutableStateOf(false) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.widthIn(max = if (wide) 420.dp else Dp.Infinity)
-            .padding(start = if (wide) 12.dp else 0.dp),
+    // Drawn inside the page's value column and centred in it, the same way [Control]'s
+    // TOGGLE branch draws its switch (maintainer's order, 2026-12-08: *align the color
+    // picker with the toggle switch*) — so a colour row's swatch and the row above it's
+    // pill sit on one vertical line instead of the swatch trailing off to the reset
+    // glyph's side. The swatch keeps its own 26 dp face inside the slot.
+    Box(
+        modifier = Modifier.width(SettingsValueSlot),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.size(26.dp).clip(RoundedCornerShape(4.dp))

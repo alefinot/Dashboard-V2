@@ -333,10 +333,12 @@ class PhoneViewportTest {
         // Two of the wide controls must be capped in the wide shape rather than filling it. They
         // were three until the fuel table's editor left the row: the point table is drawn by its
         // card across the card's width (`FuelPointTable`), and what is left of that control in the
-        // row is a read-out that caps itself none of the ways a field does.
+        // row is a read-out that caps itself none of the ways a field does. The colour row's cap
+        // left with its chips on 2026-12-08: the colour control is now a 26 dp face centred in the
+        // page's value column — the toggle's shape — which cannot compete with the label at all.
         assertTrue(
             "the wide controls lost their cap, so they compete with the label for the row again",
-            Regex("widthIn\\(max = if \\(wide\\) 420\\.dp").findAll(row).count() >= 2,
+            Regex("widthIn\\(max = if \\(wide\\) 420\\.dp").findAll(row).count() >= 1,
         )
     }
 
