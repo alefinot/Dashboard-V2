@@ -72,7 +72,7 @@ import com.alefinot.dashboardpp.ui.screens.settings.SettingsLayout
 import com.alefinot.dashboardpp.ui.screens.settings.SettingsRow
 import com.alefinot.dashboardpp.ui.screens.settings.SyncPhase
 import com.alefinot.dashboardpp.ui.screens.settings.ValueKind
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeCfgHelp
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.HudeSectionTitle
@@ -319,7 +319,7 @@ fun DashboardSettingsScreen(
                         Image(
                             HudIcons.Search,
                             contentDescription = null,
-                            colorFilter = ColorFilter.tint(Hud.textDim),
+                            colorFilter = ColorFilter.tint(HudColors.TextDim),
                             modifier = Modifier.size(18.dp),
                         )
                     },
@@ -367,20 +367,20 @@ fun DashboardSettingsScreen(
                         "read: " + state.missingKeys.take(6).joinToString(", ") +
                         if (state.missingKeys.size > 6) "…" else "",
                     style = HudeCfgNote(),
-                    color = Hud.warning,
+                    color = HudColors.Amber,
                 )
             }
             if (state.rebootPending.isNotEmpty()) {
                 RebootBar(store, state.rebootPending) { note = it }
             }
             if (note.isNotEmpty()) {
-                Text(note, style = HudeCfgHelp(), color = Hud.accent)
+                Text(note, style = HudeCfgHelp(), color = HudColors.Cyan)
             }
             // A refusal with no row to carry it. This used to be the advanced switch's case and
             // nothing else's; now that the header has no control, it is what a failed backup or
             // restore reports.
             state.error?.let {
-                Text(it, style = HudeCfgHelp(), color = Hud.danger)
+                Text(it, style = HudeCfgHelp(), color = HudColors.Red)
             }
         }
 
@@ -389,7 +389,7 @@ fun DashboardSettingsScreen(
             Text(
                 "Settings schema missing from the app.",
                 style = HudeCfgHelp(),
-                color = Hud.warning,
+                color = HudColors.Amber,
                 modifier = Modifier.padding(16.dp),
             )
             return@Column
@@ -410,7 +410,7 @@ fun DashboardSettingsScreen(
                 if (ready) "Reading the unit…" else
                     "Nothing read from the unit yet — pair it from the Garage page.",
                 style = HudeCfgHelp(),
-                color = Hud.textDim,
+                color = HudColors.TextDim,
                 modifier = Modifier.padding(16.dp),
             )
             return@Column
@@ -419,7 +419,7 @@ fun DashboardSettingsScreen(
             Text(
                 "no setting matches \"$query\"",
                 style = HudeCfgNote(),
-                color = Hud.accent,
+                color = HudColors.Cyan,
                 modifier = Modifier.padding(16.dp),
             )
         }
@@ -652,11 +652,11 @@ private fun LayoutModeChoice(label: String, selected: Boolean, onClick: () -> Un
     Text(
         label,
         style = HudeCfgNote(),
-        color = if (selected) Hud.accent else Hud.textDim,
+        color = if (selected) HudColors.Cyan else HudColors.TextDim,
         modifier = Modifier
             .hudPressable(enabled = true, onClick = onClick)
             .background(
-                if (selected) Hud.accent.copy(alpha = 0.10f) else Color.Transparent,
+                if (selected) HudColors.Cyan.copy(alpha = 0.10f) else Color.Transparent,
                 androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
             )
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -764,7 +764,7 @@ private fun CardBlock(
             Text(
                 it,
                 style = HudeCfgNote(),
-                color = Hud.textDim,
+                color = HudColors.TextDim,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
@@ -949,8 +949,8 @@ private fun ActionBar(
                 "write the rows still waiting in this phone to the unit — nothing is waiting"
             },
             ink = when {
-                pending > 0 && ready -> Hud.warning
-                else -> Hud.textDim
+                pending > 0 && ready -> HudColors.Amber
+                else -> HudColors.TextDim
             },
             enabled = ready && pending > 0,
             onClick = {
@@ -963,7 +963,7 @@ private fun ActionBar(
             glyph = HudIcons.Power,
             caption = "RESTART",
             description = "restart the unit",
-            ink = if (ready) Hud.accent else Hud.textDim,
+            ink = if (ready) HudColors.Cyan else HudColors.TextDim,
             enabled = ready,
             onClick = {
                 scope.launch {
@@ -980,7 +980,7 @@ private fun ActionBar(
             glyph = HudIcons.ExportFile,
             caption = "BACKUP",
             description = "back up every setting to a file",
-            ink = if (synced) Hud.accent else Hud.textDim,
+            ink = if (synced) HudColors.Cyan else HudColors.TextDim,
             enabled = synced,
             onClick = onExport,
         )
@@ -989,7 +989,7 @@ private fun ActionBar(
             caption = "RESTORE",
             description = if (restoring) "restoring the settings from that file…"
             else "restore the settings from a backup file",
-            ink = if (synced && !restoring) Hud.accent else Hud.textDim,
+            ink = if (synced && !restoring) HudColors.Cyan else HudColors.TextDim,
             enabled = synced && !restoring,
             onClick = onRestore,
         )
@@ -997,7 +997,7 @@ private fun ActionBar(
             glyph = HudIcons.Bin,
             caption = "WIPE",
             description = "factory reset the unit — wipes every setting",
-            ink = if (ready) Hud.danger else Hud.textDim,
+            ink = if (ready) HudColors.Red else HudColors.TextDim,
             enabled = ready,
             onClick = onFactoryReset,
         )
@@ -1044,7 +1044,7 @@ private fun RebootBar(
             "${pending.size} boot-only change${if (pending.size > 1) "s" else ""}: " +
                 pending.joinToString(", "),
             style = HudeCfgNote(),
-            color = Hud.warning,
+            color = HudColors.Amber,
             modifier = Modifier.weight(1f),
         )
         HudButton(
@@ -1084,7 +1084,7 @@ private fun RebootBar(
  * does not offer to the thumb by accident.
  */
 @Composable
-internal fun CardHead(title: String, color: Color = Hud.accent) {
+internal fun CardHead(title: String, color: Color = HudColors.Cyan) {
     Text(
         title,
         style = HudeSectionTitle(0.2f / 13f),
@@ -1098,7 +1098,7 @@ internal fun SectionHead(title: String) {
     Text(
         title,
         style = HudeParamName(),
-        color = Hud.textDim,
+        color = HudColors.TextDim,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
     )
 }

@@ -36,7 +36,7 @@ import com.alefinot.dashboardpp.ui.components.HudGlyphSize
 import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.hudPressable
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudSpace
@@ -89,11 +89,10 @@ internal fun updatePercent(fraction: Float): String =
  * The ink an update action wears, for both cards: unavailable is dim, in progress is amber (the app's
  * one ink for *this is waiting on something*), ready is cyan. Rule 3, said once instead of twice.
  */
-@Composable
 private fun updateInk(enabled: Boolean, busy: Boolean): Color = when {
-    !enabled -> Hud.textDim
-    busy -> Hud.warning
-    else -> Hud.accent
+    !enabled -> HudColors.TextDim
+    busy -> HudColors.Amber
+    else -> HudColors.Cyan
 }
 
 /**
@@ -142,9 +141,9 @@ internal fun UpdateWideBar(
             .clip(shape)
             .then(
                 if (highlight) Modifier.background(HudBrushes.button())
-                else Modifier.background(Hud.field),
+                else Modifier.background(HudColors.Field),
             )
-            .border(1.dp, if (highlight) Hud.accentDim else Hud.hairline, shape)
+            .border(1.dp, if (highlight) HudColors.CyanDim else HudColors.Hairline, shape)
             .height(HudTouch.Min),
         contentAlignment = Alignment.Center,
     ) {
@@ -224,8 +223,8 @@ internal fun UpdateDoorBar(
                 onLong = onLongPress,
             )
             .clip(shape)
-            .background(wash ?: Hud.field)
-            .border(1.dp, if (wash != null && enabled) ink.copy(alpha = 0.55f) else Hud.hairline, shape)
+            .background(wash ?: HudColors.Field)
+            .border(1.dp, if (wash != null && enabled) ink.copy(alpha = 0.55f) else HudColors.Hairline, shape)
             .height(HudTouch.Min),
         contentAlignment = Alignment.Center,
     ) {

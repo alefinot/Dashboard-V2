@@ -83,7 +83,7 @@ import com.alefinot.dashboardpp.ui.map.MapStylePref
 import com.alefinot.dashboardpp.ui.map.MapStyles
 import com.alefinot.dashboardpp.ui.map.OsmdroidSetup
 import com.alefinot.dashboardpp.ui.screens.settings.SettingsLayout
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
 import com.alefinot.dashboardpp.ui.theme.HudeCfgLive
@@ -92,7 +92,6 @@ import com.alefinot.dashboardpp.ui.theme.HudeFormLabel
 import com.alefinot.dashboardpp.ui.theme.HudeHeading
 import com.alefinot.dashboardpp.ui.theme.HudePerfLabel
 import com.alefinot.dashboardpp.ui.theme.HudePerfValue
-
 import com.alefinot.dashboardpp.ui.theme.hudCard
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import com.alefinot.dashboardpp.viewmodel.TripsViewModel
@@ -291,11 +290,11 @@ fun SettingsScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IdCard(
                 "UNIT", unit ?: "NOT LINKED", Modifier.weight(1f),
-                accent = if (connected) Hud.accent else Hud.warning,
+                accent = if (connected) HudColors.Cyan else HudColors.Amber,
             )
             IdCard(
                 "FIRMWARE", version ?: "—", Modifier.weight(1f),
-                accent = if (connected) Hud.accent else null,
+                accent = if (connected) HudColors.Cyan else null,
             )
             IdCard("APP", appVersion, Modifier.weight(1f))
         }
@@ -341,9 +340,6 @@ fun SettingsScreen(
                 on = motionOn,
                 toggleLabel = "motion",
             ) { on -> scope.launch { settings.setMotionEnabled(on) } }
-            // The THEME row the redesign added (palette picker, 2026-12-08) was deleted
-            // the same day on the maintainer's order - light mode never shipped; the
-            // app is dark-only and APPEARANCE keeps only the motion switch.
         }
 
         // ── Always on ────────────────────────────────────────────────────
@@ -397,7 +393,7 @@ fun SettingsScreen(
                 Text(
                     "This phone is still allowed to put the app to sleep. The first button " +
                         "below is what stops it.",
-                    color = Hud.warning,
+                    color = HudColors.Amber,
                     style = HudeCfgNote(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -452,7 +448,7 @@ fun SettingsScreen(
             )
             if (backgroundLine.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text(backgroundLine, color = Hud.textMuted, style = HudeCfgNote())
+                Text(backgroundLine, color = HudColors.TextMuted, style = HudeCfgNote())
             }
         }
 
@@ -532,7 +528,7 @@ fun SettingsScreen(
                 // folder, and the folder has not finished being confirmed yet.
                 Text(
                     "reading the storage folder\u2026",
-                    color = Hud.textDim,
+                    color = HudColors.TextDim,
                     style = HudeCfgNote(),
                 )
             } else {
@@ -574,7 +570,7 @@ fun SettingsScreen(
             }
             if (storageLine.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text(storageLine, color = Hud.textMuted, style = HudeCfgLive())
+                Text(storageLine, color = HudColors.TextMuted, style = HudeCfgLive())
             }
         }
 
@@ -615,7 +611,7 @@ fun SettingsScreen(
             // The provider's credit, in settings as well as on the map: the tile policies ask
             // for the attribution where the tiles are seen, and the map's own chip is the
             // small print of a surface the owner can also hide behind a shelf.
-            Text(chosenMapStyle.credit, color = Hud.textDim, style = HudeCfgNote())
+            Text(chosenMapStyle.credit, color = HudColors.TextDim, style = HudeCfgNote())
 
             Spacer(Modifier.height(14.dp))
             // The rail's tour, chosen here (2026-11-23). The rows stay in the catalogue's order
@@ -656,7 +652,7 @@ fun SettingsScreen(
                     Text(
                         style.label,
                         modifier = Modifier.weight(1f).padding(end = 12.dp),
-                        color = if (checked) Hud.textPrimary else Hud.textDim,
+                        color = if (checked) HudColors.TextPrimary else HudColors.TextDim,
                         style = HudeCfgNote(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -666,7 +662,7 @@ fun SettingsScreen(
             }
             if (cycleLine.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text(cycleLine, color = Hud.textMuted, style = HudeCfgLive())
+                Text(cycleLine, color = HudColors.TextMuted, style = HudeCfgLive())
             }
             Spacer(Modifier.height(14.dp))
             // How hard the route line is drawn (maintainer, 2026-11-19: "make it go full
@@ -680,13 +676,13 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "ROUTE QUALITY",
-                    color = Hud.accent,
+                    color = HudColors.Cyan,
                     style = HudeFormLabel(),
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     "${routeDrag ?: routeQuality} %",
-                    color = Hud.textPrimary,
+                    color = HudColors.TextPrimary,
                     style = HudePerfValue(),
                 )
             }
@@ -726,7 +722,7 @@ fun SettingsScreen(
             ) { showConfirmTiles = true }
             if (mapLine.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text(mapLine, color = Hud.textMuted, style = HudeCfgLive())
+                Text(mapLine, color = HudColors.TextMuted, style = HudeCfgLive())
             }
         }
 
@@ -847,14 +843,14 @@ fun SettingsScreen(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Text(weatherStatusLine(weatherStatus), color = Hud.textMuted, style = HudeCfgLive())
+            Text(weatherStatusLine(weatherStatus), color = HudColors.TextMuted, style = HudeCfgLive())
             weatherStatus.note?.let {
                 Spacer(Modifier.height(4.dp))
-                Text(it, color = Hud.warning, style = HudeCfgNote())
+                Text(it, color = HudColors.Amber, style = HudeCfgNote())
             }
             if (weatherLine.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text(weatherLine, color = Hud.textMuted, style = HudeCfgNote())
+                Text(weatherLine, color = HudColors.TextMuted, style = HudeCfgNote())
             }
             Spacer(Modifier.height(8.dp))
             // Both providers' terms ask for credit and for the app to say who it is, and
@@ -862,7 +858,7 @@ fun SettingsScreen(
             // non-browser client, so the names here are the two that are actually called.
             Text(
                 "Weather: Open-Meteo.com \u00b7 places: OpenStreetMap",
-                color = Hud.textDim,
+                color = HudColors.TextDim,
                 style = HudeCfgNote(),
             )
         }
@@ -891,7 +887,7 @@ fun SettingsScreen(
             )
             if (firmwareLine.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text(firmwareLine, color = Hud.textMuted, style = HudeCfgNote())
+                Text(firmwareLine, color = HudColors.TextMuted, style = HudeCfgNote())
             }
 
             Spacer(Modifier.height(16.dp))
@@ -908,7 +904,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
         Text(
             "Dashboard++ by @ale.finot",
-            color = Hud.accent,
+            color = HudColors.Cyan,
             style = HudeFormLabel(),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -978,14 +974,14 @@ private fun IdCard(
 ) {
     Column(
         modifier.hudCard(
-            borderColor = accent?.copy(alpha = 0.35f) ?: Hud.cardHairline,
+            borderColor = accent?.copy(alpha = 0.35f) ?: HudColors.CardHairline,
         ).padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Text(label, color = Hud.textMuted, style = HudePerfLabel())
+        Text(label, color = HudColors.TextMuted, style = HudePerfLabel())
         Spacer(Modifier.height(4.dp))
         Text(
             value,
-            color = accent ?: Hud.textPrimary,
+            color = accent ?: HudColors.TextPrimary,
             style = HudePerfValue(),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1069,7 +1065,7 @@ private fun StorageSection(snapshot: StorageSnapshot, onGrant: () -> Unit) {
     ) + (if (snapshot.freeBytes >= 0) " \u00b7 ${hudBytes(snapshot.freeBytes)} free" else "")
     Text(
         (if (snapshot.shared) AppRoot.sharedRootLabel() else "app-private folder") + " $counts",
-        color = if (snapshot.shared) Hud.textPrimary else Hud.warning,
+        color = if (snapshot.shared) HudColors.TextPrimary else HudColors.Amber,
         style = HudeCfgNote(),
     )
     if (snapshot.shared) {
@@ -1079,7 +1075,7 @@ private fun StorageSection(snapshot: StorageSnapshot, onGrant: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(
             "${AppRoot.GARAGE_FILE} \u00b7 ${AppRoot.TRIPS}/ \u00b7 ${AppRoot.VEHICLES}/",
-            color = Hud.textDim,
+            color = HudColors.TextDim,
             style = HudeCfgNote(),
         )
     }
@@ -1108,7 +1104,7 @@ private fun StorageSection(snapshot: StorageSnapshot, onGrant: () -> Unit) {
     Spacer(Modifier.height(10.dp))
     Text(
         StorageCopy.storageNote(snapshot.shared, grantPath),
-        color = Hud.textDim,
+        color = HudColors.TextDim,
         style = HudeCfgNote(),
     )
 }
@@ -1152,7 +1148,7 @@ private fun openStorageGrantScreen(context: Context) {
  */
 @Composable
 private fun GroupHead(label: String) {
-    Text(label, color = Hud.accent, style = HudeFormLabel())
+    Text(label, color = HudColors.Cyan, style = HudeFormLabel())
 }
 
 /**
@@ -1216,13 +1212,13 @@ private fun ToggleRow(
         Modifier
             .fillMaxWidth()
             .clip(HudRadius.RowShape)
-            .background(Hud.track)
-            .border(1.dp, Hud.cardHairline, HudRadius.RowShape)
+            .background(HudColors.Track)
+            .border(1.dp, HudColors.CardHairline, HudRadius.RowShape)
             .padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(label, color = Hud.accent, style = HudeFormLabel())
+            Text(label, color = HudColors.Cyan, style = HudeFormLabel())
         }
         HudToggle(on = on, label = toggleLabel, onToggle = onToggle)
     }
@@ -1257,22 +1253,22 @@ private fun GrantRow(
                 true -> Image(
                     HudIcons.Check,
                     contentDescription = "granted",
-                    colorFilter = ColorFilter.tint(Hud.success),
+                    colorFilter = ColorFilter.tint(HudColors.Green),
                     modifier = Modifier.size(HudGlyphSize.Row.dp),
                 )
                 false -> Image(
                     HudIcons.Warn,
                     contentDescription = "not granted",
-                    colorFilter = ColorFilter.tint(Hud.warning),
+                    colorFilter = ColorFilter.tint(HudColors.Amber),
                     modifier = Modifier.size(HudGlyphSize.Row.dp),
                 )
                 null -> Spacer(Modifier.size(HudGlyphSize.Row.dp))
             }
             Spacer(Modifier.width(8.dp))
-            Text(label, color = Hud.accent, style = HudeFormLabel())
+            Text(label, color = HudColors.Cyan, style = HudeFormLabel())
         }
         Spacer(Modifier.height(2.dp))
-        Text(if (ok == true) okLine else needLine, color = Hud.textMuted, style = HudeCfgNote())
+        Text(if (ok == true) okLine else needLine, color = HudColors.TextMuted, style = HudeCfgNote())
         Spacer(Modifier.height(6.dp))
         HudButton(
             buttonLabel,

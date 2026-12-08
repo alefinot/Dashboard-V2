@@ -17,7 +17,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alefinot.dashboardpp.trips.RecorderSettings
 import com.alefinot.dashboardpp.update.AppUpdate
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import com.alefinot.dashboardpp.viewmodel.TripsViewModel
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +92,7 @@ fun DashboardRoot(activity: android.app.Activity, vm: ConnectionViewModel) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Hud.bg)
+            .background(HudColors.Bg)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {

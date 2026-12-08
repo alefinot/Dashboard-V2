@@ -30,7 +30,7 @@ import com.alefinot.dashboardpp.update.listError
 import com.alefinot.dashboardpp.ui.components.HudButton
 import com.alefinot.dashboardpp.ui.components.HudButtonStyle
 import com.alefinot.dashboardpp.ui.components.HudIcons
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import java.util.Locale
 
@@ -114,7 +114,7 @@ internal fun AppUpdateControl(installed: String) {
             Text(
                 "downloaded ${mb(d.got)} of ${mb(d.release.size)}",
                 style = HudeCfgNote(),
-                color = Hud.textDim,
+                color = HudColors.TextDim,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
         }
@@ -132,7 +132,7 @@ internal fun AppUpdateControl(installed: String) {
                         label = "install ${s.release.title}",
                         description = "hand ${s.release.title} to the system installer; it asks " +
                             "first, and a refused install changes nothing on the phone",
-                        ink = Hud.accent,
+                        ink = HudColors.Cyan,
                         enabled = true,
                     ) {
                         AppUpdate.install(context, s.release)?.let { installLine = appFileError(it) }
@@ -153,7 +153,7 @@ internal fun AppUpdateControl(installed: String) {
             Text(
                 installLine,
                 style = HudeCfgNote(),
-                color = Hud.danger,
+                color = HudColors.Red,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
@@ -171,13 +171,12 @@ private fun checkLabel(state: AppUpdateState): String = when (state) {
 }
 
 /** Which ink the bar wears: amber is the app waiting on GitHub or on bytes, cyan is pressable. */
-@Composable
 private fun checkInk(state: AppUpdateState): Color = when (state) {
-    AppUpdateState.Idle, AppUpdateState.Checking -> Hud.warning
-    is AppUpdateState.Downloading -> Hud.warning
-    is AppUpdateState.FailedList -> Hud.warning
-    is AppUpdateState.ReadyToInstall -> Hud.success
-    else -> Hud.accent
+    AppUpdateState.Idle, AppUpdateState.Checking -> HudColors.Amber
+    is AppUpdateState.Downloading -> HudColors.Amber
+    is AppUpdateState.FailedList -> HudColors.Amber
+    is AppUpdateState.ReadyToInstall -> HudColors.Green
+    else -> HudColors.Cyan
 }
 
 /** Pressable whenever pressing does something: re-ask, or take the release. */
@@ -218,13 +217,12 @@ private fun statusLine(state: AppUpdateState, installed: String): String = when 
 }
 
 /** Which colour that line wears: green is settled, amber is askable, red is a dead end. */
-@Composable
 private fun statusColor(state: AppUpdateState) = when (state) {
-    is AppUpdateState.UpToDate -> Hud.success
-    is AppUpdateState.Available, is AppUpdateState.ReadyToInstall -> Hud.accent
-    is AppUpdateState.FailedList -> Hud.warning
-    is AppUpdateState.FailedFile -> Hud.danger
-    else -> Hud.textDim
+    is AppUpdateState.UpToDate -> HudColors.Green
+    is AppUpdateState.Available, is AppUpdateState.ReadyToInstall -> HudColors.Cyan
+    is AppUpdateState.FailedList -> HudColors.Amber
+    is AppUpdateState.FailedFile -> HudColors.Red
+    else -> HudColors.TextDim
 }
 
 private fun releaseLine(release: FirmwareRelease, installed: String): String {

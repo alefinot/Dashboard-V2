@@ -462,7 +462,7 @@ class LivePageReadoutsTest {
             Regex("hide the telemetry HUD").containsMatchIn(rail) &&
                 Regex("show the telemetry HUD").containsMatchIn(rail) &&
                 Regex("description = eyeSentence").containsMatchIn(rail) &&
-                Regex("ink = if \\(hudVisible\\) Hud\\.accent else Hud\\.textDim")
+                Regex("ink = if \\(hudVisible\\) HudColors\\.Cyan else HudColors\\.TextDim")
                     .containsMatchIn(rail),
         )
         assertTrue(
@@ -595,9 +595,7 @@ class LivePageReadoutsTest {
         assertTrue(
             "the battery figure stopped wearing its bar's colour: the ramp owns it now, the way " +
                 "the unit paints its digits in the colour of the icon beside them",
-            // The palette argument (redesign step 4) rides along; the pinned fact is
-            // that the ramp owns the figure's colour, not the call's exact arity.
-            Regex("color = scales\\.battColor\\(s\\.volts").containsMatchIn(page),
+            Regex("color = scales\\.battColor\\(s\\.volts\\)").containsMatchIn(page),
         )
         assertTrue(
             "the coolant figure stopped wearing its bar's colour",
@@ -699,7 +697,7 @@ class LivePageReadoutsTest {
             assertTrue(
                 "\"$word\" went back to a plain hairline: a recording surface that is not " +
                     "recording wears red",
-                Regex("edge = Hud\\.danger").containsMatchIn(recipe),
+                Regex("edge = HudColors\\.Red").containsMatchIn(recipe),
             )
             assertTrue(
                 "\"$word\" lost its red wash",
@@ -721,12 +719,12 @@ class LivePageReadoutsTest {
             "\"LOGGING IDLE\" went back to the link's cyan for its word: a pill that offers " +
                 "START in a healthy-link colour reads as a readout, and the maintainer asked " +
                 "for the red",
-            Regex("LOGGING IDLE\", HudGlyphLedger\\.mark\\(\"link\\.on\"\\), Hud\\.danger").containsMatchIn(page),
+            Regex("LOGGING IDLE\", HudGlyphLedger\\.mark\\(\"link\\.on\"\\), HudColors\\.Red").containsMatchIn(page),
         )
         assertFalse(
             "\"NOT RECORDING\" took the red word - its ink is deliberately not a claim about " +
                 "the link, only its hairline and wash are the warning",
-            Regex("NOT RECORDING\", HudGlyphLedger\\.mark\\(\"readout\\.recording\"\\), Hud\\.danger").containsMatchIn(page),
+            Regex("NOT RECORDING\", HudGlyphLedger\\.mark\\(\"readout\\.recording\"\\), HudColors\\.Red").containsMatchIn(page),
         )
         // The Trips page's card is the other half of the same sentence, so it wears the same
         // skin: the recipe lives on the card's `stopped` flag, which is what the display-only
@@ -735,7 +733,7 @@ class LivePageReadoutsTest {
         assertTrue(
             "the Trips card's idle edge stopped being the warning's red - the page a swipe away " +
                 "would say the same thing in a different colour",
-            Regex("edge = if \\(stopped\\) Hud\\.danger").containsMatchIn(card),
+            Regex("edge = if \\(stopped\\) HudColors\\.Red").containsMatchIn(card),
         )
         assertTrue(
             "the Trips card's idle hairline drifted off the pill's 55%",
@@ -795,7 +793,7 @@ class LivePageReadoutsTest {
             "the page root went back to a padded content column: the map has to reach every " +
                 "edge - and the Box itself is what clips the shelf slide, so the clip lives " +
                 "on this exact root and nowhere else",
-            page.contains("Box(Modifier.fillMaxSize().clipToBounds().background(Hud.bg))"),
+            page.contains("Box(Modifier.fillMaxSize().clipToBounds().background(HudColors.Bg))"),
         )
         // The shelves are the overlay family, not the flat card one: they sit ON something.
         val hud = codeOnly("LiveHud.kt")
@@ -1176,9 +1174,9 @@ class LivePageReadoutsTest {
         assertTrue(
             "the temp ramp's fallback cold end stopped being blue - the owner's word for cold, " +
                 "and the one place the app's palette leads the firmware's green",
-            Regex("tempCold: Color = HudPalettes\\.dark\\.blue").containsMatchIn(scales) &&
-                Regex("tempWarm: Color = HudPalettes\\.dark\\.yellow").containsMatchIn(scales) &&
-                Regex("tempHot: Color = HudPalettes\\.dark\\.danger").containsMatchIn(scales),
+            Regex("tempCold: Color = HudColors\\.Blue").containsMatchIn(scales) &&
+                Regex("tempWarm: Color = HudColors\\.Yellow").containsMatchIn(scales) &&
+                Regex("tempHot: Color = HudColors\\.Red").containsMatchIn(scales),
         )
     }
 

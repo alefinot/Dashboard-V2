@@ -4,8 +4,7 @@ import android.graphics.Paint
 import android.graphics.Point
 import androidx.compose.ui.graphics.toArgb
 import com.alefinot.dashboardpp.trips.AccelRun
-import com.alefinot.dashboardpp.ui.theme.Hud
-import com.alefinot.dashboardpp.ui.theme.HudPalettes
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Polyline
@@ -18,7 +17,7 @@ import org.osmdroid.views.overlay.Polyline
  * is taught two languages for one thing. So the ink, the width and the tap radius live here
  * once, and neither map gets to invent its own.
  *
- * Each run is a pair: [Hud.yellow] at [RUN_DP] over a casing in the ink the ground needs
+ * Each run is a pair: [HudColors.Yellow] at [RUN_DP] over a casing in the ink the ground needs
  * ([MapStyles.casing]), the same treatment the drive's own cyan gets, because a run lies exactly
  * on the line it is part of and would turn into a smear over aerial imagery without it. The run
  * whose result is on screen takes a white casing — on a line this thin that is the only
@@ -121,11 +120,8 @@ internal class RunOverlay {
 
     private fun dress(view: MapView, casingInk: MapCasing) {
         val density = view.resources.displayMetrics.density
-        // osmdroid paints outside any composable context, and the run inks follow the
-        // basemap, not the app theme: the dark palette's slots, pinned until the
-        // light-theme sweep (same rule as the other map inks).
-        val highlight = HudPalettes.dark.white.toArgb()
-        val yellow = HudPalettes.dark.yellow.toArgb()
+        val highlight = HudColors.White.toArgb()
+        val yellow = HudColors.Yellow.toArgb()
         for ((run, pair) in drawn) {
             val edge = pair.casing.getOutlinePaint()
             edge.color = if (run === selected) highlight else casingInk.colorArgb

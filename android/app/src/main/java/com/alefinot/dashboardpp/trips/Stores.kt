@@ -456,9 +456,6 @@ class RecorderSettings(context: Context) {
         private val KEY_ROUTE_QUALITY = intPreferencesKey("route_quality")
         private val KEY_ADAPTIVE_QUALITY = booleanPreferencesKey("adaptive_quality")
         private val KEY_TRIP_SYNC = booleanPreferencesKey("trip_sync_enabled")
-        // The theme picker the redesign added was deleted on the maintainer's order
-        // (2026-12-08, light mode); the `theme_mode` row it wrote stays in DataStore
-        // on installs that picked one, unread and harmless.
         private val KEY_MAP_STYLE = stringPreferencesKey("map_style")
         private val KEY_MAP_CYCLE = stringPreferencesKey("map_cycle")
         private val KEY_BACKGROUND = booleanPreferencesKey("background_link_enabled")

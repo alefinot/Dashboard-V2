@@ -13,9 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.Hud
-import com.alefinot.dashboardpp.ui.theme.HudPalette
-import com.alefinot.dashboardpp.ui.theme.HudPalettes
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.hudCard
 import androidx.compose.ui.graphics.toArgb
@@ -64,23 +62,17 @@ internal class MapGroundOverlay(
      */
     private val mapStyle: MapStyle,
     density: Float,
-    /** The theme the ground is drawn in; the composable that builds this owns it. */
-    private val palette: HudPalette,
 ) : Overlay() {
 
     private val scrimPaint = Paint().apply {
         color = Color.argb((mapStyle.scrim * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
     }
 
-    /**
-     * The ground under the grid, for the style that fetches no tiles. This one is the
-     * app's own surface, not the basemap's, so it follows the theme (redesign plan
-     * step 4): the palette arrives from the composable that built the overlay.
-     */
-    private val groundPaint = Paint().apply { color = palette.track.toArgb() }
+    /** The ground under the grid, for the style that fetches no tiles. */
+    private val groundPaint = Paint().apply { color = HudColors.Track.toArgb() }
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.hairline.toArgb()
+        color = HudColors.Hairline.toArgb()
         style = Paint.Style.STROKE
         strokeWidth = 1f
     }
@@ -186,15 +178,7 @@ internal class MapGroundOverlay(
  * too, "the bottom" is now one past the ground — and one past the label layers when there are
  * any — still below every marker.
  */
-internal class MapStyleApplier(
-    /**
-     * The theme the ground's own surface (the grid style's wash and hairlines) is drawn
-     * in. The route and marker inks deliberately do *not* follow this - they sit on the
-     * basemap, whose ground is the owner's choice, and stay on the dark palette's
-     * semantics so they read the same on every basemap in both themes.
-     */
-    private val palette: HudPalette = HudPalettes.dark,
-) {
+internal class MapStyleApplier {
 
     private var applied: MapStyle? = null
     private var ground: MapGroundOverlay? = null
@@ -255,7 +239,7 @@ internal class MapStyleApplier(
             layers += overlay
             manager.add(at, overlay)
         }
-        val made = MapGroundOverlay(style, view.resources.displayMetrics.density, palette)
+        val made = MapGroundOverlay(style, view.resources.displayMetrics.density)
         ground = made
         manager.add(layers.size, made)
         return true
@@ -314,7 +298,7 @@ fun MapCredit(style: MapStyle, modifier: Modifier = Modifier) {
     Box(modifier.hudCard()) {
         Text(
             style.credit,
-            color = Hud.textMuted,
+            color = HudColors.TextMuted,
             style = HudeCfgNote(),
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )

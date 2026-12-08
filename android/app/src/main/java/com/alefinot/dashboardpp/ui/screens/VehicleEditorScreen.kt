@@ -54,7 +54,7 @@ import com.alefinot.dashboardpp.ui.components.HudInputStyle
 import com.alefinot.dashboardpp.ui.components.HudOverlayScrim
 import com.alefinot.dashboardpp.ui.components.HudSelectMenu
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
@@ -284,7 +284,7 @@ fun VehicleEditorScreen(
             // cards.
             Column(
                 Modifier
-                    .hudGlass(fill = Hud.bg, elevation = 16.dp, highlight = 0f),
+                    .hudGlass(fill = HudColors.Bg, elevation = 16.dp, highlight = 0f),
             ) {
                 EditorHeader(
                     title = if (isNew) "NAME THIS DASHBOARD++" else "EDIT VEHICLE",
@@ -292,7 +292,7 @@ fun VehicleEditorScreen(
                     typeLabel = shownType,
                     identityTail = identityTail,
                 )
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Hud.hairline))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(HudColors.Hairline))
 
                 // Only the cards scroll; the title above and SAVE/CANCEL below stay put, so
                 // a long form or an open keyboard cannot hide the two ways out.
@@ -358,7 +358,7 @@ fun VehicleEditorScreen(
                         // it; the custom word lives in the same draft as every other field, so
                         // CANCEL and Back discard it the same way.
                         Column(Modifier.fillMaxWidth()) {
-                            Text("TYPE", color = Hud.textMuted, style = HudeFormLabel())
+                            Text("TYPE", color = HudColors.TextMuted, style = HudeFormLabel())
                             Spacer(Modifier.height(6.dp))
                             TypeDropdown(
                                 selected = type,
@@ -411,7 +411,7 @@ fun VehicleEditorScreen(
                         // Its own card under a red heading: what lives here is not part of the
                         // form, and deleting is the one button here the user should never
                         // brush past on the way to SAVE.
-                        EditorCard("DELETE", titleColor = Hud.danger) {
+                        EditorCard("DELETE", titleColor = HudColors.Red) {
                             HudButton(
                                 "DELETE VEHICLE",
                                 modifier = Modifier.fillMaxWidth(),
@@ -515,9 +515,9 @@ private fun EditorHeader(
         Spacer(Modifier.height(8.dp))
         HudBanner(
             text = name.ifBlank { "UNTITLED $identityTail" },
-            color = Hud.textPrimary,
+            color = HudColors.TextPrimary,
             note = typeLabel,
-            noteColor = Hud.accent,
+            noteColor = HudColors.Cyan,
         )
     }
 }
@@ -531,7 +531,7 @@ private fun EditorHeader(
 @Composable
 private fun EditorCard(
     title: String,
-    titleColor: Color = Hud.accent,
+    titleColor: Color = HudColors.Cyan,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -607,7 +607,7 @@ private fun PhotoCard(
         // A photo problem is said inside the photo card, not at the foot of the form: the
         // note was produced by this card's buttons, and a fix — pick again — is one glance
         // and one reach away.
-        note?.let { Text(it, color = Hud.warning, style = HudeCfgHelp()) }
+        note?.let { Text(it, color = HudColors.Amber, style = HudeCfgHelp()) }
     }
 }
 
@@ -622,8 +622,8 @@ private fun PhotoWell(preview: Bitmap?) {
         Modifier
             .size(WELL_EDGE.dp)
             .clip(HudRadius.CardShape)
-            .background(Hud.panel)
-            .border(1.dp, Hud.hairline, HudRadius.CardShape),
+            .background(HudColors.Panel)
+            .border(1.dp, HudColors.Hairline, HudRadius.CardShape),
         contentAlignment = Alignment.Center,
     ) {
         if (preview != null) {
@@ -637,7 +637,7 @@ private fun PhotoWell(preview: Bitmap?) {
             Icon(
                 HudIcons.Garage,
                 contentDescription = null,
-                tint = Hud.textDim,
+                tint = HudColors.TextDim,
                 modifier = Modifier.size(38.dp),
             )
         }
@@ -655,9 +655,9 @@ private const val WELL_EDGE = 120
 @Composable
 private fun Fact(label: String, value: String) {
     Column(Modifier.fillMaxWidth()) {
-        Text(label, color = Hud.textMuted, style = HudeFormLabel())
+        Text(label, color = HudColors.TextMuted, style = HudeFormLabel())
         Spacer(Modifier.height(4.dp))
-        Text(value, color = Hud.textPrimary, style = HudeCfgLive())
+        Text(value, color = HudColors.TextPrimary, style = HudeCfgLive())
     }
 }
 
@@ -676,10 +676,10 @@ private fun EditorFooter(
     onCancel: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hud.hairline))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HudColors.Hairline))
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             refusal?.let {
-                Text(it, color = Hud.danger, style = HudeCfgHelp())
+                Text(it, color = HudColors.Red, style = HudeCfgHelp())
                 Spacer(Modifier.height(8.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -716,7 +716,7 @@ private fun Field(
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Text(label, color = Hud.textMuted, style = HudeFormLabel())
+        Text(label, color = HudColors.TextMuted, style = HudeFormLabel())
         Spacer(Modifier.height(6.dp))
         HudInput(
             value = value,

@@ -55,7 +55,7 @@ class FirmwareVersionMenuTest {
         )
         assertTrue(
             "the up-to-date line is not green",
-            card.contains("color = if (upToDate) Hud.success else Hud.textDim"),
+            card.contains("color = if (upToDate) HudColors.Green else HudColors.TextDim"),
         )
     }
 }

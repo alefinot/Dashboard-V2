@@ -47,7 +47,7 @@ import com.alefinot.dashboardpp.ui.components.HudEnter
 import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.HudOverlayScrim
 import com.alefinot.dashboardpp.ui.components.HudStepButton
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudeCfgHelp
 import com.alefinot.dashboardpp.ui.theme.HudeSectionTitle
@@ -176,12 +176,12 @@ fun PhotoCropPanel(
             scaleFrom = 0.98f,
         ) {
             Column(Modifier.hudGlass().fillMaxSize().padding(20.dp)) {
-                Text("FRAME THE PHOTO", color = Hud.accent, style = HudeSectionTitle())
+                Text("FRAME THE PHOTO", color = HudColors.Cyan, style = HudeSectionTitle())
                 if (unreadable) {
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "Unreadable picture \u2014 card keeps its photo.",
-                        color = Hud.textMuted,
+                        color = HudColors.TextMuted,
                         style = HudeCfgHelp(),
                     )
                 }
@@ -276,7 +276,7 @@ fun PhotoCropPanel(
                             if (preview == null && !unreadable) {
                                 Text(
                                     "reading the photo…",
-                                    color = Hud.textDim,
+                                    color = HudColors.TextDim,
                                     style = HudeCfgHelp(),
                                     modifier = Modifier.align(Alignment.Center),
                                 )
@@ -353,17 +353,12 @@ fun PhotoCropPanel(
  */
 @Composable
 private fun CropChrome(edgePx: Int, modifier: Modifier = Modifier) {
-    // Read in the composable body: the Canvas draw scope is not a composable context.
-    val edgeInk = Hud.hairline
-    val bracketInk = Hud.accent
     Canvas(modifier) {
         val edge = edgePx.toFloat()
         if (edge <= 0f) return@Canvas
         val left = (size.width - edge) / 2f
         val top = (size.height - edge) / 2f
         // Dimmed outside: the answer to "which part is the photo now?" without a guess.
-        // Black over the *photo*, so it is the same ink in every theme - imagery ink,
-        // like the white grid below, never surface ink.
         val dim = Color(0x8C000000)
         drawRect(dim, Offset.Zero, Size(size.width, top))
         drawRect(dim, Offset(0f, top + edge), Size(size.width, size.height - top - edge))
@@ -371,13 +366,12 @@ private fun CropChrome(edgePx: Int, modifier: Modifier = Modifier) {
         drawRect(dim, Offset(left + edge, top), Size(size.width - left - edge, edge))
         // The window's edge, so the square still reads when the photo does not reach it.
         drawRect(
-            color = edgeInk,
+            color = HudColors.Hairline,
             topLeft = Offset(left, top),
             size = Size(edge, edge),
             style = Stroke(width = 1.dp.toPx()),
         )
         // Rule of thirds: where the plate wants to sit is a thing a crop tool says.
-        // White over the photo - imagery ink, theme-independent (see [dim] above).
         val grid = Color(0x40FFFFFF)
         for (f in 1..2) {
             drawLine(
@@ -394,7 +388,7 @@ private fun CropChrome(edgePx: Int, modifier: Modifier = Modifier) {
             )
         }
         // Corner brackets: a viewfinder says "frame it", a plain box says "there, done".
-        val bracket = bracketInk.copy(alpha = 0.9f)
+        val bracket = HudColors.Cyan.copy(alpha = 0.9f)
         val len = edge * 0.12f
         val w = 3.dp.toPx()
         val corners = listOf(

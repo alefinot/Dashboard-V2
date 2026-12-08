@@ -59,8 +59,7 @@ import com.alefinot.dashboardpp.ui.components.ScanRing
 import com.alefinot.dashboardpp.ui.components.hudPage
 import com.alefinot.dashboardpp.ui.components.hudPressable
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
-import com.alefinot.dashboardpp.ui.theme.Hud
-import com.alefinot.dashboardpp.ui.theme.LocalHudPalette
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -220,7 +219,7 @@ fun VehicleScreen(
                         "Reading your cards from another folder \u2014 an empty file also sits in $it."
                     }
                     ?: "No Dashboard++ paired yet.",
-                color = if (garageDamage == null && garageShadow == null) Hud.textMuted else Hud.warning,
+                color = if (garageDamage == null && garageShadow == null) HudColors.TextMuted else HudColors.Amber,
                 style = HudeCfgNote(),
             )
             Spacer(Modifier.height(14.dp))
@@ -260,12 +259,12 @@ fun VehicleScreen(
             NoticeCard(
                 "TWO GARAGE FILES ON THIS PHONE",
                 "Reading ${garageFolder ?: "the app's own folder"}, not $it.",
-                Hud.warning,
+                HudColors.Amber,
             )
             Spacer(Modifier.height(10.dp))
         }
         notice?.let {
-            NoticeCard("THE APP AND THE CARD DISAGREE", it, Hud.warning)
+            NoticeCard("THE APP AND THE CARD DISAGREE", it, HudColors.Amber)
             Spacer(Modifier.height(10.dp))
         }
         unclaimed?.let {
@@ -278,7 +277,7 @@ fun VehicleScreen(
                 "A DASHBOARD++ ANSWERED THAT NO CARD CLAIMS",
                 "${it.name} (firmware ${it.version ?: "unknown"}, " +
                     "MAC ${it.mac.uppercase()})",
-                Hud.accent,
+                HudColors.Cyan,
                 actionLabel = "NAME IT",
                 actionGlyph = HudIcons.Edit,
                 onAction = onNameUnclaimed,
@@ -293,7 +292,7 @@ fun VehicleScreen(
             NoticeCard(
                 "THIS PHONE IS STILL BONDED TO THAT UNIT",
                 it,
-                Hud.warning,
+                HudColors.Amber,
                 actionLabel = "PHONE BLUETOOTH SETTINGS",
                 actionGlyph = HudIcons.Cog,
                 onAction = { openPhoneBluetoothSettings(context) },
@@ -367,8 +366,8 @@ private fun CardCover(
         Modifier
             .size(76.dp)
             .clip(HudRadius.CardShape)
-            .background(Hud.panel)
-            .border(1.dp, Hud.hairline, HudRadius.CardShape),
+            .background(HudColors.Panel)
+            .border(1.dp, HudColors.Hairline, HudRadius.CardShape),
         contentAlignment = Alignment.Center,
     ) {
         photo?.let {
@@ -386,7 +385,7 @@ private fun CardCover(
                 Icon(
                     HudIcons.Garage,
                     contentDescription = null,
-                    tint = if (selected) Hud.accentDim else Hud.textDim,
+                    tint = if (selected) HudColors.CyanDim else HudColors.TextDim,
                     modifier = Modifier.size(30.dp),
                 )
             }
@@ -454,9 +453,9 @@ private fun VehicleCard(
     // colour move rather than a swap. The page gives a state change 0.22 s.
     val edge by animateColorAsState(
         when {
-            connected -> Hud.success
-            selected -> Hud.accent
-            else -> Hud.cardHairline
+            connected -> HudColors.Green
+            selected -> HudColors.Cyan
+            else -> HudColors.CardHairline
         },
         tween(if (HudMotion.enabled) HudMotion.CONTROL_MS else 0, easing = HudMotion.Ease),
         label = "vehicleEdge",
@@ -491,9 +490,9 @@ private fun VehicleCard(
                     Text(
                         vehicle.name.ifBlank { "UNNAMED VEHICLE" },
                         color = when {
-                            connected -> Hud.success
-                            selected -> Hud.accent
-                            else -> Hud.textPrimary
+                            connected -> HudColors.Green
+                            selected -> HudColors.Cyan
+                            else -> HudColors.TextPrimary
                         },
                         style = HudeHeading().copy(fontSize = 17.sp),
                     )
@@ -503,11 +502,11 @@ private fun VehicleCard(
                     // (see [plateLine]) - a card with empty gaps reads like a form.
                     plateLine(vehicle)?.let {
                         Spacer(Modifier.height(4.dp))
-                        Text(it, color = Hud.textDim, style = HudePerfLabel())
+                        Text(it, color = HudColors.TextDim, style = HudePerfLabel())
                     }
                     specLine(vehicle).takeIf { it.isNotEmpty() }?.let {
                         Spacer(Modifier.height(4.dp))
-                        Text(it, color = Hud.textMuted, style = HudeCfgNote())
+                        Text(it, color = HudColors.TextMuted, style = HudeCfgNote())
                     }
                     // The note is what the editor's NOTES field is for - "anything the card
                     // should remember" - so it is shown as written, in the faintest ink, and
@@ -517,7 +516,7 @@ private fun VehicleCard(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             it,
-                            color = Hud.textDim,
+                            color = HudColors.TextDim,
                             style = HudeCfgNote(),
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
@@ -526,7 +525,7 @@ private fun VehicleCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         status.text,
-                        color = statusColor(status.tone, LocalHudPalette.current),
+                        color = statusColor(status.tone),
                         style = HudePerfLabel(),
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -539,7 +538,7 @@ private fun VehicleCard(
                     if (!connected) {
                         vehicle.identityLabel().takeIf { it.isNotEmpty() }?.let {
                             Spacer(Modifier.height(4.dp))
-                            Text(it, color = Hud.textDim, style = HudePerfValue())
+                            Text(it, color = HudColors.TextDim, style = HudePerfValue())
                         }
                     }
                     // No "TAP TO CONNECT" line. The card used to spell the tap out under the status
@@ -567,7 +566,7 @@ private fun VehicleCard(
             Icon(
                 HudIcons.Edit,
                 contentDescription = null,
-                tint = Hud.textDim,
+                tint = HudColors.TextDim,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -578,7 +577,7 @@ private fun VehicleCard(
         Icon(
             imageVector = if (connected) HudIcons.LinkOn else HudIcons.LinkOff,
             contentDescription = if (connected) "Connected" else "Disconnected",
-            tint = if (connected) Hud.success else Hud.textDim,
+            tint = if (connected) HudColors.Green else HudColors.TextDim,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .size(16.dp),
@@ -605,9 +604,9 @@ private fun SweepRow(unit: Found, onPair: (Found) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(unit.name, color = Hud.textPrimary, style = HudePerfLabel())
+            Text(unit.name, color = HudColors.TextPrimary, style = HudePerfLabel())
             Spacer(Modifier.height(2.dp))
-            Text("signal ${unit.rssi} dBm", color = Hud.textDim, style = HudeCfgNote())
+            Text("signal ${unit.rssi} dBm", color = HudColors.TextDim, style = HudeCfgNote())
         }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.heightIn(min = 44.dp)) {
@@ -666,7 +665,7 @@ private fun NoticeCard(
     ) {
         Text(title, color = accent, style = HudeSectionTitle())
         Spacer(Modifier.height(8.dp))
-        Text(text, color = Hud.textMuted, style = HudeCfgNote())
+        Text(text, color = HudColors.TextMuted, style = HudeCfgNote())
         if (actionLabel != null && onAction != null) {
             // The offer is only worth making if it can be accepted where it is made: a
             // notice the user has to go hunting for a control on to act on is a notice they
@@ -724,7 +723,7 @@ private fun AddVehicleCard(
             .hudCard()
             .padding(14.dp),
     ) {
-        Text("ADD VEHICLE", color = Hud.textDim, style = HudeSectionTitle())
+        Text("ADD VEHICLE", color = HudColors.TextDim, style = HudeSectionTitle())
         Spacer(Modifier.height(10.dp))
         // One button, two marks, because they are two different acts (rule: one mark per meaning).
         // A first sweep is a search - the magnifier the settings field wears. A re-ask after the
@@ -747,7 +746,7 @@ private fun AddVehicleCard(
                     ScanRing(0f, Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(search.text, color = statusColor(search.tone, LocalHudPalette.current), style = HudeCfgNote())
+                Text(search.text, color = statusColor(search.tone), style = HudeCfgNote())
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -757,19 +756,19 @@ private fun AddVehicleCard(
         // looked the same, so the user pressed the button again.
         if (found.isEmpty()) {
             scanWhy?.let {
-                Text(it, color = Hud.warning, style = HudeCfgNote())
+                Text(it, color = HudColors.Amber, style = HudeCfgNote())
                 Spacer(Modifier.height(10.dp))
             }
             if (radioMissing) {
                 Text(
                     "Bluetooth is off on this phone. Turn it on, then search.",
-                    color = Hud.warning,
+                    color = HudColors.Amber,
                     style = HudeCfgNote(),
                 )
                 Spacer(Modifier.height(10.dp))
             }
         } else {
-            Text("IN RANGE", color = Hud.textDim, style = HudeSectionTitle())
+            Text("IN RANGE", color = HudColors.TextDim, style = HudeSectionTitle())
             Spacer(Modifier.height(8.dp))
             for (unit in found) {
                 SweepRow(unit, onPair)

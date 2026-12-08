@@ -23,9 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
-import com.alefinot.dashboardpp.ui.theme.HudPalette
-import com.alefinot.dashboardpp.ui.theme.HudPalettes
-import com.alefinot.dashboardpp.ui.theme.LocalHudPalette
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.trips.AccelRun
 import org.osmdroid.config.Configuration
 import org.osmdroid.util.BoundingBox
@@ -165,12 +163,7 @@ fun RouteMap(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     OsmdroidSetup.ensure(context)
-    // The ground's own surface (the grid style's wash and hairlines) is the app's own,
-    // so it follows the theme (redesign plan step 4); the route and marker inks on the
-    // basemap do not. The holder is keyed on the palette: a theme switch re-enters the
-    // app anyway, and the key only matters to a composition that outlives one.
-    val palette = LocalHudPalette.current
-    val holder = remember(palette) { MapHolder(palette) }
+    val holder = remember { MapHolder() }
     // The ground the owner chose, read as Compose state so a pick on the settings page
     // redraws a detail page that is already open.
     val style = MapStylePref.current
@@ -195,7 +188,7 @@ fun RouteMap(
     }
 }
 
-private class MapHolder(palette: HudPalette) {
+private class MapHolder {
     private var map: MapView? = null
     private var layoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
 
@@ -227,7 +220,7 @@ private class MapHolder(palette: HudPalette) {
     private var drawnRuns: List<AccelRun>? = null
 
     /** The ground on the view — source, tint, wash, zoom bounds. See [applyStyle]. */
-    private val chrome = MapStyleApplier(palette)
+    private val chrome = MapStyleApplier()
 
     /** The style the track was last inked for, and its casing. */
     private var style: MapStyle? = null
@@ -434,14 +427,10 @@ private class MapHolder(palette: HudPalette) {
         runOverlay.sync(view, runs, manager.size, style)
 
         if (trackBounds.size >= 2) {
-            // Map inks are the dark palette's slots pinned for now: osmdroid paints these
-            // outside any composable context, and the map's inks follow the *basemap*,
-            // not the app theme (see MapStyles). Theme-awareness lands with the
-            // light-theme sweep.
-            manager.add(labelledMarker(view, trackBounds.first(), HudPalettes.dark.success.toArgb(), "START"))
-            manager.add(labelledMarker(view, trackBounds.last(), HudPalettes.dark.danger.toArgb(), "END"))
+            manager.add(labelledMarker(view, trackBounds.first(), HudColors.Green.toArgb(), "START"))
+            manager.add(labelledMarker(view, trackBounds.last(), HudColors.Red.toArgb(), "END"))
         } else {
-            manager.add(labelledMarker(view, trackBounds.first(), HudPalettes.dark.accent.toArgb(), "POSITION"))
+            manager.add(labelledMarker(view, trackBounds.first(), HudColors.Cyan.toArgb(), "POSITION"))
         }
         // Overlay swaps do not invalidate the view by themselves; without this
         // a re-fitted track waits for the next pan to appear.
@@ -463,9 +452,7 @@ private class MapHolder(palette: HudPalette) {
         val ink = MapStyles.casing(s)
         for (i in linePool.indices) {
             val route = linePool[i].getOutlinePaint()
-            // Pinned to the dark palette: osmdroid paints outside a composable context,
-            // and the route ink follows the basemap, not the app theme (see MapStyles).
-            route.color = HudPalettes.dark.accent.toArgb()
+            route.color = HudColors.Cyan.toArgb()
             route.strokeWidth = 5f * density
             route.strokeCap = Paint.Cap.ROUND
             route.strokeJoin = Paint.Join.ROUND

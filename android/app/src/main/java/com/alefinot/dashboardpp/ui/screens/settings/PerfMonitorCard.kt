@@ -45,7 +45,7 @@ import com.alefinot.dashboardpp.ui.components.HudAccordion
 import com.alefinot.dashboardpp.ui.components.HudAccordionBody
 import com.alefinot.dashboardpp.ui.components.HudAccordionHeader
 import com.alefinot.dashboardpp.ui.components.HudBanner
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeBodyFamily
 import com.alefinot.dashboardpp.ui.theme.HudeCfgHelp
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -193,7 +193,7 @@ fun PerfMonitorCard(
                             "no link — showing the last figures read"
                         }
                     },
-                    color = if (linked) Hud.success else Hud.warning,
+                    color = if (linked) HudColors.Green else HudColors.Amber,
                 )
                 // The clock is part of the link's state, and the only place it is reported is
                 // here — the app pushed it on the way in, and if that failed the unit's own
@@ -202,7 +202,7 @@ fun PerfMonitorCard(
                     Text(
                         it,
                         style = HudeCfgNote(),
-                        color = Hud.warning,
+                        color = HudColors.Amber,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -210,7 +210,7 @@ fun PerfMonitorCard(
                     Text(
                         error,
                         style = HudeCfgNote(),
-                        color = Hud.danger,
+                        color = HudColors.Red,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -279,13 +279,13 @@ private fun PerfCard(
 ) {
     Column(
         modifier
-            .hudCard(fill = Hud.cardInner, borderColor = Hud.hairline)
+            .hudCard(fill = HudColors.CardInner, borderColor = HudColors.Hairline)
             .padding(12.dp),
     ) {
         Text(
             title,
             style = HudeSectionTitle(0.2f / 13f),
-            color = Hud.accent,
+            color = HudColors.Cyan,
         )
         // `.perf-card h4 { margin: 0 0 8px 0 }` - the tile's heading sits closer to its
         // first row than `.card h4`'s 5 px, because the grid is denser.
@@ -314,14 +314,14 @@ private fun PerfRow(label: String, value: String, warn: Boolean = false) {
         Text(
             label,
             style = HudePerfLabel(),
-            color = Hud.textMuted,
+            color = HudColors.TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             value,
             style = HudePerfRowValue(),
-            color = if (warn) Hud.warning else Hud.textPrimary,
+            color = if (warn) HudColors.Amber else HudColors.TextPrimary,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
@@ -352,7 +352,7 @@ private fun CaptionLine(
         Text(
             label,
             style = HudePerfLabel(),
-            color = Hud.textMuted,
+            color = HudColors.TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -362,13 +362,13 @@ private fun CaptionLine(
                     if (strong) {
                         withStyle(
                             SpanStyle(
-                                color = Hud.white,
+                                color = HudColors.White,
                                 fontFamily = if (monoValues) HudeMonoFamily else HudeBodyFamily,
                                 fontWeight = if (monoValues) FontWeight.W600 else FontWeight.W700,
                             ),
                         ) { append(text) }
                     } else {
-                        withStyle(SpanStyle(color = Hud.textMuted)) { append(text) }
+                        withStyle(SpanStyle(color = HudColors.TextMuted)) { append(text) }
                     }
                 }
             },
@@ -387,7 +387,7 @@ private fun PerfBar(fraction: Double, color: Color, modifier: Modifier = Modifie
             .fillMaxWidth()
             .height(20.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(Hud.track),
+            .background(HudColors.Track),
     ) {
         Box(
             Modifier
@@ -467,7 +467,7 @@ private fun SystemCard(
         Text(
             if (lastRead.isEmpty()) "--" else "last read $lastRead",
             style = HudeTable(),
-            color = Hud.textDim,
+            color = HudColors.TextDim,
             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         )
     }
@@ -496,9 +496,9 @@ private fun CpuCard(p: PerfReadout?, modifier: Modifier = Modifier) {
             },
             fraction = pct / 100.0,
             color = when {
-                pct < 50.0 -> Hud.success
-                pct < 80.0 -> Hud.warning
-                else -> Hud.danger
+                pct < 50.0 -> HudColors.Green
+                pct < 80.0 -> HudColors.Amber
+                else -> HudColors.Red
             },
             monoValues = true,
             modifier = Modifier.padding(top = 8.dp),
@@ -531,9 +531,9 @@ private fun MemoryCard(p: PerfReadout?, modifier: Modifier = Modifier) {
             },
             fraction = ramPct / 100.0,
             color = when {
-                ramPct < 70.0 -> Hud.success
-                ramPct < 85.0 -> Hud.warning
-                else -> Hud.danger
+                ramPct < 70.0 -> HudColors.Green
+                ramPct < 85.0 -> HudColors.Amber
+                else -> HudColors.Red
             },
             modifier = Modifier.padding(bottom = 14.dp),
         )
@@ -571,7 +571,7 @@ private fun MemoryCard(p: PerfReadout?, modifier: Modifier = Modifier) {
             Text(
                 buildAnnotatedString {
                     append("Settings storage (NVS ${p.nvsBytes / 1024} KB): ")
-                    withStyle(SpanStyle(color = Hud.white, fontWeight = FontWeight.W700)) {
+                    withStyle(SpanStyle(color = HudColors.White, fontWeight = FontWeight.W700)) {
                         append("${p.nvsEntriesUsed}")
                     }
                     append(" of $total entries used, ")
@@ -583,13 +583,13 @@ private fun MemoryCard(p: PerfReadout?, modifier: Modifier = Modifier) {
                     ) { append("$available") }
                     append(" available")
                     if (nearlyFull) {
-                        withStyle(SpanStyle(color = Hud.danger)) {
+                        withStyle(SpanStyle(color = HudColors.Red)) {
                             append(" - nearly full, new settings may not save")
                         }
                     }
                 },
                 style = HudeCfgNote(),
-                color = Hud.textMuted,
+                color = HudColors.TextMuted,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
@@ -613,7 +613,7 @@ private fun FlashBar(p: PerfReadout?) {
         Modifier.fillMaxWidth()
             .height(20.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(Hud.track),
+            .background(HudColors.Track),
     ) {
         if (total <= 0L) return@Row
         partitions.forEachIndexed { index, part ->
@@ -622,7 +622,7 @@ private fun FlashBar(p: PerfReadout?) {
                 Modifier
                     .weight(part.used.toFloat())
                     .fillMaxHeight()
-                    .background(Hud.partitionColors[index % Hud.partitionColors.size]),
+                    .background(HudColors.PartitionColors[index % HudColors.PartitionColors.size]),
             )
         }
         if (free > 0L) {
@@ -648,7 +648,7 @@ private fun FlashLegend(p: PerfReadout?) {
         p.partitions.forEachIndexed { index, part ->
             if (part.used <= 0L) return@forEachIndexed
             LegendItem(
-                color = Hud.partitionColors[index % Hud.partitionColors.size],
+                color = HudColors.PartitionColors[index % HudColors.PartitionColors.size],
                 text = "${part.label} ${part.used / 1024}KB " +
                     "(${DiagFormat.pct(part.used, total)})",
             )
@@ -657,7 +657,7 @@ private fun FlashLegend(p: PerfReadout?) {
         // because a track-coloured square on a card-coloured tile would otherwise vanish.
         if (free > 0L) {
             LegendItem(
-                color = Hud.track,
+                color = HudColors.Track,
                 text = "free ${free / 1024}KB (${DiagFormat.pct(free, total)})",
                 dim = true,
                 bordered = true,
@@ -681,7 +681,7 @@ private fun LegendItem(
                 .background(color)
                 .then(
                     if (bordered) {
-                        Modifier.border(1.dp, Hud.white.copy(alpha = 0.1f), RoundedCornerShape(2.dp))
+                        Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(2.dp))
                     } else {
                         Modifier
                     },
@@ -691,17 +691,16 @@ private fun LegendItem(
         Text(
             text,
             style = HudeCfgNote(),
-            color = if (dim) Hud.textDim else Hud.textMuted,
+            color = if (dim) HudColors.TextDim else HudColors.TextMuted,
         )
     }
 }
 
 /** The NVS line's colour ladder, straight out of the page's `updatePerf()`. */
-@Composable
 private fun nvsColor(available: Long, total: Long): Color = when {
-    available > total * 0.15 -> Hud.success
-    available > total * 0.03 -> Hud.warning
-    else -> Hud.danger
+    available > total * 0.15 -> HudColors.Green
+    available > total * 0.03 -> HudColors.Amber
+    else -> HudColors.Red
 }
 
 private fun fixed(value: Double, decimals: Int): String =

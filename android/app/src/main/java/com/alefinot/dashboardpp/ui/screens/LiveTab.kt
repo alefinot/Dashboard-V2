@@ -50,7 +50,7 @@ import com.alefinot.dashboardpp.ui.map.LiveRouteMap
 import com.alefinot.dashboardpp.ui.map.MapCredit
 import com.alefinot.dashboardpp.ui.map.MapStylePref
 import com.alefinot.dashboardpp.ui.map.MapStyles
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
 import com.alefinot.dashboardpp.ui.theme.hudCard
@@ -283,7 +283,7 @@ fun LiveTab(active: Boolean, actions: TripRecordingActions) {
     // the page edge as the clip line, the bottom shelf slides down and vanishes behind the
     // bar's hairline and rises back out from under it; the top one does the same at the
     // status-bar edge. Scoped here, so nothing outside the Live page can lose an overdraw.
-    Box(Modifier.fillMaxSize().clipToBounds().background(Hud.bg)) {
+    Box(Modifier.fillMaxSize().clipToBounds().background(HudColors.Bg)) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -391,7 +391,7 @@ fun LiveTab(active: Boolean, actions: TripRecordingActions) {
                         Text(
                             groundName,
                             style = HudeSectionCaps(),
-                            color = Hud.accent,
+                            color = HudColors.Cyan,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -550,7 +550,7 @@ private fun WaitingForPosition(hasFrame: Boolean) {
         Text(
             if (hasFrame) "WAITING FOR GNSS FIX" else "Waiting for Dashboard++…",
             style = HudeSectionCaps(),
-            color = if (hasFrame) Hud.warning else Hud.textDim,
+            color = if (hasFrame) HudColors.Amber else HudColors.TextDim,
             textAlign = TextAlign.Center,
         )
     }

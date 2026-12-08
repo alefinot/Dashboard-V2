@@ -48,7 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -136,7 +136,7 @@ fun HudPageHeader(
                 Text(
                     subtitle,
                     style = HudeCfgNote(),
-                    color = Hud.textMuted,
+                    color = HudColors.TextMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
@@ -172,7 +172,7 @@ fun HudPageHeader(
 fun HudBanner(
     text: String,
     modifier: Modifier = Modifier,
-    color: Color = Hud.textMuted,
+    color: Color = HudColors.TextMuted,
     note: String? = null,
     noteColor: Color = color,
 ) {
@@ -185,7 +185,7 @@ fun HudBanner(
     ) {
         Text(text, style = HudeFormLabel(), color = color)
         if (note != null) {
-            Text("  ·  ", style = HudeFormLabel(), color = Hud.textDim)
+            Text("  ·  ", style = HudeFormLabel(), color = HudColors.TextDim)
             Text(note, style = HudeFormLabel(), color = noteColor)
         }
     }
@@ -204,7 +204,7 @@ fun HudAccordion(
 ) {
     val ms = if (HudMotion.enabled) HudMotion.CONTROL_MS else 0
     val edge by animateColorAsState(
-        if (open) Hud.hairlineActive else Hud.hairline,
+        if (open) HudColors.HairlineActive else HudColors.Hairline,
         tween(ms, easing = HudMotion.Ease),
         label = "accordionEdge",
     )
@@ -218,10 +218,10 @@ fun HudAccordion(
             .fillMaxWidth()
             .shadow(
                 lift, HudRadius.OverlayShape, clip = false,
-                ambientColor = Hud.shadow, spotColor = Hud.shadow,
+                ambientColor = HudColors.Shadow, spotColor = HudColors.Shadow,
             )
             .clip(HudRadius.OverlayShape)
-            .background(Hud.panel)
+            .background(HudColors.Panel)
             .border(1.dp, edge, HudRadius.OverlayShape),
         content = content,
     )
@@ -293,7 +293,7 @@ fun HudAccordionHeader(
 ) {
     val ms = if (HudMotion.enabled) HudMotion.CONTROL_MS else 0
     val titleColor by animateColorAsState(
-        if (open) Hud.accent else Hud.textPrimary,
+        if (open) HudColors.Cyan else HudColors.TextPrimary,
         tween(ms, easing = HudMotion.Ease),
         label = "summaryTitle",
     )
@@ -303,12 +303,12 @@ fun HudAccordionHeader(
         label = "summaryChevron",
     )
     val chipFill by animateColorAsState(
-        if (open) Hud.accent.copy(alpha = 0.15f) else Hud.white.copy(alpha = 0.05f),
+        if (open) Color(0x2600E5FF) else Color(0x0DFFFFFF),
         tween(ms, easing = HudMotion.Ease),
         label = "summaryChipFill",
     )
     val chipInk by animateColorAsState(
-        if (open) Hud.accent else Hud.textMuted,
+        if (open) HudColors.Cyan else HudColors.TextMuted,
         tween(ms, easing = HudMotion.Ease),
         label = "summaryChipInk",
     )
@@ -318,7 +318,7 @@ fun HudAccordionHeader(
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val band by animateColorAsState(
-        if (pressed) Hud.cardHover else Hud.panelHead,
+        if (pressed) HudColors.CardHover else HudColors.PanelHead,
         tween(if (pressed) HudMotion.PRESS_MS else ms, easing = HudMotion.Ease),
         label = "summaryBand",
     )
@@ -337,14 +337,14 @@ fun HudAccordionHeader(
                 Modifier
                     .size(32.dp)
                     .clip(badgeShape)
-                    .background(Hud.accent.copy(alpha = 0.08f))
-                    .border(1.dp, Hud.accent.copy(alpha = 0.20f), badgeShape),
+                    .background(HudColors.Cyan.copy(alpha = 0.08f))
+                    .border(1.dp, HudColors.Cyan.copy(alpha = 0.20f), badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(badge),
                     contentDescription = null,
-                    colorFilter = ColorFilter.tint(if (open) Hud.accent else Hud.accentDim),
+                    colorFilter = ColorFilter.tint(if (open) HudColors.Cyan else HudColors.CyanDim),
                     modifier = Modifier.size(18.dp),
                 )
             }

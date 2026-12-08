@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -58,14 +57,14 @@ object HudTouch {
 }
 
 object HudRadius {
-    /** `.card`, `.perf-card`, `#msg`, `button` - the page's 8px, opened to 12 (plan §3.3). */
-    val Card = 12.dp
-    /** `.confirm-dialog`, `details` - the page's 12px, opened to 16 (plan §3.3). */
-    val Overlay = 16.dp
+    /** `.card`, `.perf-card`, `#msg`, `button`: border-radius 8px. */
+    val Card = 8.dp
+    /** `.confirm-dialog`, `details`: 12px. */
+    val Overlay = 12.dp
     /** `#searchBar`, `.acc-collapser`: 10px. */
     val Row = 10.dp
-    /** `input[type=text|number]`, `select` - the page's 6px, opened to 8 (plan §3.3). */
-    val Field = 8.dp
+    /** `input[type=text|number]`, `select`: 6px. */
+    val Field = 6.dp
     /** `.ip-banner`: pill. */
     val Pill = 30.dp
     /** `.adv-switch` track: 18px tall, radius 9px. */
@@ -228,21 +227,14 @@ object HudBrushes {
     /** `.btn-secondary` - a flat fill, `rgba(30,41,59,.7)`, not a gradient. */
     val secondary = Color(0xB31E293B)
 
-    /**
-     * `.btn-warning`, retuned in the component-polish pass (redesign step 5): the
-     * page's two-hue burnt-orange ramp (`#FF9100`→`#D84315`) is gone; the wash is
-     * the refined [Hud.warning] semantic at the page's own 20%→30% alphas, so the
-     * button follows the palette like every other control.
-     */
-    @Composable
+    /** `.btn-warning`. */
     fun warning(): Brush = Brush.linearGradient(
-        listOf(Hud.warning.copy(alpha = 0.2f), Hud.warning.copy(alpha = 0.3f)),
+        listOf(Color(0x33FF9100), Color(0x4DD84315)),
     )
 
-    /** `.btn-danger` - the same retune as [warning], on [Hud.danger]. */
-    @Composable
+    /** `.btn-danger`. */
     fun danger(): Brush = Brush.linearGradient(
-        listOf(Hud.danger.copy(alpha = 0.2f), Hud.danger.copy(alpha = 0.3f)),
+        listOf(Color(0x33FF1744), Color(0x4CC62828)),
     )
 
     /**
@@ -250,21 +242,14 @@ object HudBrushes {
      * `background-clip: text`. Applied as a text brush, Compose resolves the
      * offsets against the text layout's own bounds - the same box the CSS paints
      * the gradient into. White holds to 30% the way the CSS stop does.
-     *
-     * A composable getter since the redesign (`APP-UI-REDESIGN-2026-12-08`): the
-     * gradient's two inks come from the active palette. The light palette that made
-     * this getter conditional was deleted on the maintainer's order the same day
-     * (see [HudPalettes]), so there is one branch again - but the read stays on the
-     * palette, so a future palette inherits the heading without a second copy of
-     * this rule.
      */
-    val title: Brush
-        @Composable @ReadOnlyComposable
-        get() = Brush.linearGradient(
-            0f to Hud.white,
-            0.3f to Hud.white,
-            1f to Hud.accent,
+    val title: Brush by lazy {
+        Brush.linearGradient(
+            0f to HudColors.White,
+            0.3f to HudColors.White,
+            1f to HudColors.Cyan,
         )
+    }
 }
 
 /**
@@ -289,13 +274,13 @@ object HudBrushes {
 @Composable
 fun Modifier.hudGlass(
     shape: Shape = HudRadius.OverlayShape,
-    fill: Color = Hud.panel,
-    borderColor: Color = Hud.hairline,
+    fill: Color = HudColors.Panel,
+    borderColor: Color = HudColors.Hairline,
     elevation: Dp = 12.dp,
     highlight: Float = 0.05f,
     wash: Brush? = null,
 ): Modifier = this
-    .shadow(elevation, shape, clip = false, ambientColor = Hud.shadow, spotColor = Hud.shadow)
+    .shadow(elevation, shape, clip = false, ambientColor = HudColors.Shadow, spotColor = HudColors.Shadow)
     .clip(shape)
     .background(fill)
     .then(if (wash != null) Modifier.background(wash) else Modifier)
@@ -328,8 +313,8 @@ fun Modifier.hudGlass(
 @Composable
 fun Modifier.hudCard(
     shape: Shape = HudRadius.CardShape,
-    fill: Color = Hud.cardFill,
-    borderColor: Color = Hud.cardHairline,
+    fill: Color = HudColors.CardFill,
+    borderColor: Color = HudColors.CardHairline,
     wash: Brush? = null,
     highlight: Float = 0f,
 ): Modifier = this

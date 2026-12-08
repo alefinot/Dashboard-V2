@@ -18,7 +18,7 @@ import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.HudInput
 import com.alefinot.dashboardpp.ui.components.HudInputStyle
 import com.alefinot.dashboardpp.ui.screens.settings.ConfigStore
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -69,7 +69,7 @@ internal fun WidgetControl(
         else -> Text(
             "no control for \"$widget\"",
             style = HudeCfgNote(),
-            color = Hud.warning,
+            color = HudColors.Amber,
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         )
     }
@@ -269,7 +269,7 @@ private fun NoiseBenchControl(
         Text(
             "last run: $noiseLine",
             style = HudeCfgNote(),
-            color = Hud.textDim,
+            color = HudColors.TextDim,
             modifier = Modifier.padding(top = 4.dp),
         )
     }
@@ -291,7 +291,7 @@ private fun NoLiveReadingControl(what: String, enabled: Boolean) {
         Text(
             "$what calibration needs a link",
             style = HudeCfgNote(),
-            color = Hud.textDim,
+            color = HudColors.TextDim,
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         )
     }

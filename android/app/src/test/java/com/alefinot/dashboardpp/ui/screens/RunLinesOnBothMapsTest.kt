@@ -27,11 +27,11 @@ class RunLinesOnBothMapsTest {
         val overlay = mapSource("RunOverlay.kt")
         assertTrue(
             "RunOverlay lost the yellow the line is named for",
-            overlay.contains("HudPalettes.dark.yellow.toArgb()"),
+            overlay.contains("HudColors.Yellow.toArgb()"),
         )
         assertTrue(
             "RunOverlay lost the white a tapped run dresses itself in",
-            overlay.contains("HudPalettes.dark.white.toArgb()"),
+            overlay.contains("HudColors.White.toArgb()"),
         )
         for (name in listOf("LiveRouteMap.kt", "RouteMap.kt")) {
             val src = mapSource(name)
@@ -41,7 +41,7 @@ class RunLinesOnBothMapsTest {
             assertFalse(
                 "$name painted a run of its own again — the ink would be one edit away from the " +
                     "other map's",
-                src.contains("HudPalettes.dark.yellow.toArgb()"),
+                src.contains("HudColors.Yellow.toArgb()"),
             )
         }
     }

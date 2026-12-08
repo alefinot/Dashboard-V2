@@ -19,7 +19,7 @@ import com.alefinot.dashboardpp.ui.components.HudButtonStyle
 import com.alefinot.dashboardpp.ui.components.HudEnter
 import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeBody
 import com.alefinot.dashboardpp.ui.theme.HudeCfgLive
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -85,7 +85,7 @@ fun NotLinkedCover(
     Box(
         modifier
             .fillMaxSize()
-            .background(Hud.bg),
+            .background(HudColors.Bg),
         contentAlignment = Alignment.Center,
     ) {
         HudEnter(
@@ -98,7 +98,7 @@ fun NotLinkedCover(
                 Text(title, style = HudeHeading().copy(brush = HudBrushes.title))
                 Spacer(Modifier.height(12.dp))
                 if (!reason.isNullOrBlank()) {
-                    Text(reason, color = Hud.textMuted, style = HudeBody())
+                    Text(reason, color = HudColors.TextMuted, style = HudeBody())
                     Spacer(Modifier.height(10.dp))
                 }
                 // Which vehicle this page is waiting for. With a card selected the page
@@ -111,7 +111,7 @@ fun NotLinkedCover(
                         firstRun -> "NO DASHBOARD++ PAIRED YET"
                         else -> "NO VEHICLE SELECTED"
                     },
-                    color = Hud.accent,
+                    color = HudColors.Cyan,
                     style = HudeCfgLive(),
                 )
                 Spacer(Modifier.height(10.dp))
@@ -121,7 +121,7 @@ fun NotLinkedCover(
                     else -> null
                 }
                 coverLine?.let {
-                    Text(it, color = Hud.textDim, style = HudeCfgNote())
+                    Text(it, color = HudColors.TextDim, style = HudeCfgNote())
                 }
                 Spacer(Modifier.height(18.dp))
                 HudButton(

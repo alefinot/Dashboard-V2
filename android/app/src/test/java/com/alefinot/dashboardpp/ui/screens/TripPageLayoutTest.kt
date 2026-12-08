@@ -106,7 +106,7 @@ class TripPageLayoutTest {
     fun `rows are separated by one hairline each and the bar is three dp`() {
         val ledger = ledgerSource()
         assertTrue("1 dp hairline", Regex("ROW_RULE = 1\\.dp").containsMatchIn(ledger))
-        assertTrue(ledger.contains("background(Hud.hairline)"))
+        assertTrue(ledger.contains("background(HudColors.Hairline)"))
         // Outcome of the sign-off: one coverage bar, 3 dp, for the one fact that *is* a proportion.
         assertTrue("3 dp coverage bar", Regex("BAR_HEIGHT = 3\\.dp").containsMatchIn(ledger))
         assertTrue(screenSource().contains("bar = s.fixPct.toDouble()"))
@@ -181,10 +181,7 @@ class TripPageLayoutTest {
         assertTrue("seconds only while they carry information", chart.contains("showSecondsOnAxis(state.spanSec)"))
         assertTrue("the whole-drive average rule", chart.contains("drawAverageRule(ch.avg"))
         assertTrue("the low/high envelope", chart.contains("drawEnvelope(sink, frame.filled"))
-        // The call grew the cursor's two inks as arguments (redesign step 4: the cursor
-        // follows the theme), so it no longer fits on one line; the pinned fact is that
-        // the cursor is drawn at the tapped instant, not the call's shape.
-        assertTrue("the cursor readout", Regex("drawCursor\\(\\s*xOf\\(state\\.cursorSec\\)").containsMatchIn(chart))
+        assertTrue("the cursor readout", chart.contains("drawCursor(xOf(state.cursorSec)"))
     }
 
     @Test
@@ -228,14 +225,11 @@ class TripPageLayoutTest {
         // and the route map keep theirs — this is the plot's paint, and a test is the only thing that
         // keeps the marks from drifting back in on the next "helpful" pass.
         assertFalse("the run ticks are gone", chart.contains("drawRunTicks"))
-        assertFalse(
-            "nothing on this card is the map's run yellow",
-            chart.contains("HudColors.Yellow") || chart.contains("Hud.yellow"),
-        )
+        assertFalse("nothing on this card is the map's run yellow", chart.contains("HudColors.Yellow"))
         assertFalse("and a channel carries no run starts at all", chart.contains("runStarts"))
         // A channel with nothing to plot says so in words; a flat line at zero reads as a measurement.
         assertTrue(chart.contains("This drive logged no"))
-        assertTrue(chart.contains("drawEmptyPlot(left, size.width, bottom, axisInk)"))
+        assertTrue(chart.contains("drawEmptyPlot(left, size.width, bottom)"))
     }
 
     @Test

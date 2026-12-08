@@ -4,8 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.alefinot.dashboardpp.vehicles.Vehicle
 import com.alefinot.dashboardpp.viewmodel.ConnectMode
 import com.alefinot.dashboardpp.viewmodel.ConnectionUiState
-import com.alefinot.dashboardpp.ui.theme.HudPalette
-import com.alefinot.dashboardpp.ui.theme.HudPalettes
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import kotlin.math.roundToInt
 
 /**
@@ -58,19 +57,14 @@ enum class CardTone {
  * by colour is already lost to a colour-blind driver. The palette is the page's own — green
  * for a session, cyan for a ladder the user started, amber for something to act on, red for
  * something that failed, and the two text greys for facts about the past.
- *
- * The palette is a parameter, not a read of the active theme: this function stays callable
- * from the JVM tests (which assert no two tones share an ink) and from non-composable code.
- * A composable that draws a status line passes `LocalHudPalette.current`; the default is the
- * dark palette, so the tests and any pre-theme caller keep the identity colours.
  */
-fun statusColor(tone: CardTone, palette: HudPalette = HudPalettes.dark): Color = when (tone) {
-    CardTone.GOOD -> palette.success
-    CardTone.LIVE -> palette.accent
-    CardTone.WARN -> palette.warning
-    CardTone.BAD -> palette.danger
-    CardTone.MUTED -> palette.textMuted
-    CardTone.DIM -> palette.textDim
+fun statusColor(tone: CardTone): Color = when (tone) {
+    CardTone.GOOD -> HudColors.Green
+    CardTone.LIVE -> HudColors.Cyan
+    CardTone.WARN -> HudColors.Amber
+    CardTone.BAD -> HudColors.Red
+    CardTone.MUTED -> HudColors.TextMuted
+    CardTone.DIM -> HudColors.TextDim
 }
 
 /** One status line: what the card says about whether this vehicle is reachable. */

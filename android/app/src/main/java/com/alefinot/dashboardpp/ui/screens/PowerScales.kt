@@ -2,8 +2,7 @@ package com.alefinot.dashboardpp.ui.screens
 
 import androidx.compose.ui.graphics.Color
 import com.alefinot.dashboardpp.ui.screens.settings.parseHex
-import com.alefinot.dashboardpp.ui.theme.HudPalette
-import com.alefinot.dashboardpp.ui.theme.HudPalettes
+import com.alefinot.dashboardpp.ui.theme.HudColors
 
 /**
  * The scales the BATT and TEMP bars are drawn on, and the colours they ramp through.
@@ -34,8 +33,8 @@ import com.alefinot.dashboardpp.ui.theme.HudPalettes
  * blue-to-yellow through mint and disagree with the dash. The three inks are the unit's
  * `COLOR_TEMP_NORM` / `_WARN` / `_CRIT` off the same mirror, so an owner who recoloured their
  * dash recolours the phone with it. Only before that answer lands does the app use its own
- * palette, and there the cold stop is [HudPalettes.dark]'s blue rather than the firmware's
- * default green, because blue is the word the owner used for cold.
+ * palette, and there the cold stop is [HudColors.Blue] rather than the firmware's default
+ * green, because blue is the word the owner used for cold.
  */
 internal data class PowerScales(
     val tempMin: Double = 10.0,
@@ -43,19 +42,10 @@ internal data class PowerScales(
     val tempLow: Double = 20.0,
     val tempYel: Double = 45.0,
     val tempRed: Double = 90.0,
-    /**
-     * The three stops of the unit's ramp - its `COLOR_TEMP_NORM` / `_WARN` / `_CRIT`.
-     *
-     * The fallbacks are the **dark** palette's, read plainly: this class is pure logic
-     * the JVM tests exercise without a Compose runtime, so it cannot ask [Hud] for a
-     * slot. A unit that answers `config.get` always overrides these with its own inks;
-     * the fallback only shows before the answer lands or from a unit that never gives
-     * one, and the caller that draws the bar passes the active palette to [battColor]
-     * for the same reason.
-     */
-    val tempCold: Color = HudPalettes.dark.blue,
-    val tempWarm: Color = HudPalettes.dark.yellow,
-    val tempHot: Color = HudPalettes.dark.danger,
+    /** The three stops of the unit's ramp - its `COLOR_TEMP_NORM` / `_WARN` / `_CRIT`. */
+    val tempCold: Color = HudColors.Blue,
+    val tempWarm: Color = HudColors.Yellow,
+    val tempHot: Color = HudColors.Red,
 ) {
 
     /** Coolant as a percentage of the unit's bar, the way its sidebar fills it. */
@@ -71,15 +61,9 @@ internal data class PowerScales(
      */
     fun battPercent(volts: Double): Double = percent(volts, BATT_MIN, BATT_MAX)
 
-    /**
-     * Battery's colour on the unit's zones, ramped: red low, yellow charging, green optimal.
-     *
-     * [palette] is the app's active palette - the composable that draws the bar passes
-     * `LocalHudPalette.current` so the ramp follows the theme. It defaults to the dark
-     * palette because this class is also driven by JVM tests with no Compose runtime.
-     */
-    fun battColor(volts: Double, palette: HudPalette = HudPalettes.dark): Color =
-        ramp(volts, BATT_LOW, palette.danger, BATT_MID, palette.yellow, BATT_OPT, palette.success)
+    /** Battery's colour on the unit's zones, ramped: red low, yellow charging, green optimal. */
+    fun battColor(volts: Double): Color =
+        ramp(volts, BATT_LOW, HudColors.Red, BATT_MID, HudColors.Yellow, BATT_OPT, HudColors.Green)
 
     companion object {
 

@@ -45,7 +45,7 @@ import com.alefinot.dashboardpp.ui.components.HudSelectMenu
 import com.alefinot.dashboardpp.ui.components.HudSlider
 import com.alefinot.dashboardpp.ui.components.HudToggle
 import com.alefinot.dashboardpp.ui.components.hudPressable
-import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudTouch
@@ -126,13 +126,13 @@ fun SettingsRow(
                     Text(
                         item.label + (unit?.let { " ($it)" } ?: ""),
                         style = HudeParamName(),
-                        color = if (enabled) Hud.textPrimary else Hud.textDim,
+                        color = if (enabled) HudColors.TextPrimary else HudColors.TextDim,
                     )
                     if (item.labelIsGuessed) {
                         Text(
                             "guessed from ${item.key}",
                             style = HudeCfgNote(),
-                            color = Hud.textDim,
+                            color = HudColors.TextDim,
                         )
                     }
                 }
@@ -143,7 +143,7 @@ fun SettingsRow(
                     Text(
                         SettingsUnits.text(item, box) + (unit?.let { " $it" } ?: ""),
                         style = HudeParamName(),
-                        color = Hud.textDim,
+                        color = HudColors.TextDim,
                         modifier = Modifier.padding(start = 12.dp),
                     )
                 } else {
@@ -157,7 +157,7 @@ fun SettingsRow(
                                 .clip(RoundedCornerShape(HudRadius.Field))
                                 .border(
                                     1.dp,
-                                    if (enabled) Hud.accent else Hud.textDim,
+                                    if (enabled) HudColors.Cyan else HudColors.TextDim,
                                     RoundedCornerShape(HudRadius.Field),
                                 )
                                 .hudPressable(
@@ -172,7 +172,7 @@ fun SettingsRow(
                             Text(
                                 "READ",
                                 style = HudeButtonLabel(),
-                                color = if (enabled) Hud.accent else Hud.textDim,
+                                color = if (enabled) HudColors.Cyan else HudColors.TextDim,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
@@ -201,7 +201,7 @@ fun SettingsRow(
                                 // 158 of them.
                                 contentDescription = "reset ${item.label} to its default",
                                 colorFilter = ColorFilter.tint(
-                                    if (enabled) Hud.accent else Hud.textDim,
+                                    if (enabled) HudColors.Cyan else HudColors.TextDim,
                                 ),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -236,8 +236,8 @@ fun SettingsRow(
                         note,
                         style = HudeCfgNote(),
                         color = when (view?.status) {
-                            RowStatus.FAILED, RowStatus.RAM_ONLY, RowStatus.MISSING -> Hud.warning
-                            else -> Hud.textDim
+                            RowStatus.FAILED, RowStatus.RAM_ONLY, RowStatus.MISSING -> HudColors.Amber
+                            else -> HudColors.TextDim
                         },
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -664,8 +664,8 @@ private fun ColorControl(
     ) {
         Box(
             Modifier.size(26.dp).clip(RoundedCornerShape(4.dp))
-                .background(parseHex(hex) ?: Hud.field)
-                .border(1.dp, Hud.hairline, RoundedCornerShape(4.dp)),
+                .background(parseHex(hex) ?: HudColors.Field)
+                .border(1.dp, HudColors.Hairline, RoundedCornerShape(4.dp)),
         )
         HudInput(
             value = hex,
@@ -687,7 +687,7 @@ private fun ColorControl(
                     }
                     .clip(RoundedCornerShape(3.dp))
                     .background(parseHex(preset) ?: Color.Transparent)
-                    .border(1.dp, Hud.hairline, RoundedCornerShape(3.dp)),
+                    .border(1.dp, HudColors.Hairline, RoundedCornerShape(3.dp)),
             )
         }
     }
@@ -727,7 +727,7 @@ private fun PairControl(
     @Composable
     fun Axis(name: String, value: Double, schema: SchemaItem, onValue: (Double) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = HudeCfgNote(), color = Hud.textDim)
+            Text(name, style = HudeCfgNote(), color = HudColors.TextDim)
             NumberControl(schema, value, onValue)
         }
     }
@@ -763,7 +763,7 @@ private fun FuelTableReadout(view: RowView?) {
             " → " +
             (points.lastOrNull()?.let { "${renderNumber(it, 1)} Ω full" } ?: "full ?"),
         style = HudeCfgNote(),
-        color = Hud.textDim,
+        color = HudColors.TextDim,
     )
 }
 
