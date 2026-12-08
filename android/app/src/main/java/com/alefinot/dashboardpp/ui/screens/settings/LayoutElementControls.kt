@@ -2,6 +2,7 @@ package com.alefinot.dashboardpp.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,7 +78,8 @@ import com.alefinot.dashboardpp.ui.screens.settings.ConfigStore.SettingsState
  * and a Material sheet would arrive with its own tonal colors, drag handle and scrim
  * rules that nothing else in the app answers to. Unlike the earlier fade-in entrance,
  * the sheet now slides in from the bottom of the window and slides back out the way it
- * came (`Animatable` on one fraction, both directions, on the page's control easing),
+ * came (`Animatable` on one fraction, both directions, on the sheet's own smooth
+ * ease — `SHEET_EASE` over `SHEET_MS`),
  * so the menu's journey matches the words "it rises from the bottom". Dismissal keeps
  * the same house rule as [com.alefinot.dashboardpp.ui.components.HudConfirmDialog]:
  * the scrim swallows taps, the X and the back button close.
@@ -204,6 +206,15 @@ private fun LayoutElementRow(
 }
 
 /**
+ * The sheet's slide: one smooth ease in both directions — [FastOutSlowInEasing] leaves
+ * gently, gathers speed through the middle and lands gently, the "easy ease" the
+ * maintainer asked for on the opening and the closing alike — over a beat a touch
+ * longer than the page's [HudMotion.SHORT_MS] so the glide reads as a glide.
+ */
+private const val SHEET_MS = 280
+private val SHEET_EASE = FastOutSlowInEasing
+
+/**
  * The sheet: everything tunable about one screen element, in the order the schema lists
  * it, with the sheet's own section headings kept as sub-headings. A section heading that
  * merely repeats the element's name is dropped — the header already said it once.
@@ -223,16 +234,20 @@ fun LayoutElementSheet(
     onDismiss: () -> Unit,
 ) {
     // The sheet's whole journey is one fraction: 0 = arrived, 1 = off the bottom of
-    // the window. It is composed at 1 and slides up on the page's control easing; a
-    // dismiss slides it back to 1 and only then drops it, so the menu leaves the way
-    // it came instead of blinking out mid-tap. With motion off it is composed arrived
-    // and dismissed in the same frame, which is what it did before this existed.
+    // the window. It is composed at 1 and slides up on the sheet's own ease; a dismiss
+    // slides it back to 1 and only then drops it, so the menu leaves the way it came
+    // instead of blinking out mid-tap. The curve is the smooth one in both directions —
+    // slow out of the start, slow into the landing (maintainer's order, 2026-12-08:
+    // *smoother, an easy ease on both the opening and the closing*) — and the beat is a
+    // touch longer than the page's SHORT_MS so the glide reads as a glide, not a flick.
+    // With motion off it is composed arrived and dismissed in the same frame, which is
+    // what it did before this existed.
     val slide = remember { Animatable(if (HudMotion.enabled) 1f else 0f) }
     var exiting by remember { mutableStateOf(false) }
     val dismiss = { exiting = true }
     LaunchedEffect(Unit) {
         if (HudMotion.enabled) {
-            slide.animateTo(0f, tween(HudMotion.SHORT_MS, easing = HudMotion.Ease))
+            slide.animateTo(0f, tween(SHEET_MS, easing = SHEET_EASE))
         }
     }
     LaunchedEffect(exiting) {
@@ -240,8 +255,8 @@ fun LayoutElementSheet(
             slide.animateTo(
                 1f,
                 tween(
-                    if (HudMotion.enabled) HudMotion.SHORT_MS else 0,
-                    easing = HudMotion.Ease,
+                    if (HudMotion.enabled) SHEET_MS else 0,
+                    easing = SHEET_EASE,
                 ),
             )
             onDismiss()
