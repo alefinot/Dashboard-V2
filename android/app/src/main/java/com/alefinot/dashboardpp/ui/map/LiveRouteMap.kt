@@ -27,8 +27,10 @@ import com.alefinot.dashboardpp.trips.LiveRoute
 import com.alefinot.dashboardpp.trips.TrackPoint
 import com.alefinot.dashboardpp.ui.components.LocalEnterActive
 import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudPalette
 import com.alefinot.dashboardpp.ui.theme.HudPalettes
 import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
+import com.alefinot.dashboardpp.ui.theme.LocalHudPalette
 import com.alefinot.dashboardpp.ui.theme.hudCard
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -200,7 +202,12 @@ fun LiveRouteMap(
     // owner is looking at it, and `build` needs the style in hand to put anything on screen
     // at all — the first frame of a cold start should already be the ground they chose.
     val style = MapStylePref.current
-    val holder = remember { LiveMapHolder(showLabels, interactive) }
+    // The ground's own surface follows the theme (redesign plan step 4); the route and
+    // marker inks on the basemap do not - they read the same on every ground in both
+    // themes. The holder is keyed on the palette: a theme switch re-enters the app
+    // anyway, and the key only matters to a composition that outlives one.
+    val palette = LocalHudPalette.current
+    val holder = remember(palette) { LiveMapHolder(showLabels, interactive, palette) }
     // The newest position the vehicle reported, and the history its direction is measured
     // across. Both are keyed by identity: the frame lane hands out a new trail list once a
     // second and the same one in between, so a card that recomposes at frame rate for its
@@ -279,6 +286,7 @@ fun LiveRouteMap(
 private class LiveMapHolder(
     private val showLabels: Boolean,
     private val interactive: Boolean,
+    palette: HudPalette,
 ) {
     private var map: MapView? = null
     private var driveId = 0L
@@ -287,7 +295,7 @@ private class LiveMapHolder(
      * The ground on this view — source, tint, wash, zoom bounds — and the ground it was last
      * asked for. See [applyStyle].
      */
-    private val chrome = MapStyleApplier()
+    private val chrome = MapStyleApplier(palette)
 
     /** The style the lines were last inked for, so [inkPieces] can be re-run on a change. */
     private var style: MapStyle? = null

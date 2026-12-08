@@ -51,6 +51,7 @@ import com.alefinot.dashboardpp.ui.theme.HudSpace
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.HudePerfValue
 import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
+import com.alefinot.dashboardpp.ui.theme.LocalHudPalette
 import com.alefinot.dashboardpp.ui.theme.hudGlass
 import kotlin.math.max
 import kotlinx.coroutines.delay
@@ -228,7 +229,9 @@ internal fun BottomShelf(
                 percent = scales.battPercent(s.volts),
                 // The unit paints its battery digits in the same colour as its icon fill,
                 // and the owner asked for the same here: one ink for bar and reading.
-                color = scales.battColor(s.volts),
+                // The active palette is passed so the ramp follows the theme (the
+                // battery zones are the app's own, not the unit's mirror).
+                color = scales.battColor(s.volts, LocalHudPalette.current),
             )
             PowerBar(
                 label = "TEMP",

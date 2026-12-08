@@ -595,7 +595,9 @@ class LivePageReadoutsTest {
         assertTrue(
             "the battery figure stopped wearing its bar's colour: the ramp owns it now, the way " +
                 "the unit paints its digits in the colour of the icon beside them",
-            Regex("color = scales\\.battColor\\(s\\.volts\\)").containsMatchIn(page),
+            // The palette argument (redesign step 4) rides along; the pinned fact is
+            // that the ramp owns the figure's colour, not the call's exact arity.
+            Regex("color = scales\\.battColor\\(s\\.volts").containsMatchIn(page),
         )
         assertTrue(
             "the coolant figure stopped wearing its bar's colour",

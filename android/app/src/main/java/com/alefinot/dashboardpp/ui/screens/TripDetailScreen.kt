@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -642,6 +643,10 @@ private fun MenuRow(glyph: ImageVector, label: String, onClick: () -> Unit) {
         Image(
             glyph,
             contentDescription = null, // the word beside it is the label; a description would read twice
+            // Tinted like every other glyph in the app: the mark's baked ink is the
+            // dark accent, and the light theme needs the accent slot's own value
+            // (redesign plan step 4). In dark this is the same colour it drew before.
+            colorFilter = ColorFilter.tint(Hud.accent),
             modifier = Modifier.size(HudGlyphSize.Action.dp),
         )
         Spacer(Modifier.width(12.dp))

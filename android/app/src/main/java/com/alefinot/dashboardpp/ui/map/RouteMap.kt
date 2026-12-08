@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import com.alefinot.dashboardpp.ui.theme.HudPalette
 import com.alefinot.dashboardpp.ui.theme.HudPalettes
+import com.alefinot.dashboardpp.ui.theme.LocalHudPalette
 import com.alefinot.dashboardpp.trips.AccelRun
 import org.osmdroid.config.Configuration
 import org.osmdroid.util.BoundingBox
@@ -163,7 +165,12 @@ fun RouteMap(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     OsmdroidSetup.ensure(context)
-    val holder = remember { MapHolder() }
+    // The ground's own surface (the grid style's wash and hairlines) is the app's own,
+    // so it follows the theme (redesign plan step 4); the route and marker inks on the
+    // basemap do not. The holder is keyed on the palette: a theme switch re-enters the
+    // app anyway, and the key only matters to a composition that outlives one.
+    val palette = LocalHudPalette.current
+    val holder = remember(palette) { MapHolder(palette) }
     // The ground the owner chose, read as Compose state so a pick on the settings page
     // redraws a detail page that is already open.
     val style = MapStylePref.current
@@ -188,7 +195,7 @@ fun RouteMap(
     }
 }
 
-private class MapHolder {
+private class MapHolder(palette: HudPalette) {
     private var map: MapView? = null
     private var layoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
 
@@ -220,7 +227,7 @@ private class MapHolder {
     private var drawnRuns: List<AccelRun>? = null
 
     /** The ground on the view — source, tint, wash, zoom bounds. See [applyStyle]. */
-    private val chrome = MapStyleApplier()
+    private val chrome = MapStyleApplier(palette)
 
     /** The style the track was last inked for, and its casing. */
     private var style: MapStyle? = null

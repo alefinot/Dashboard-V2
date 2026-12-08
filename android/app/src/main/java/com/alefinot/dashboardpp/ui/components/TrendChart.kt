@@ -55,9 +55,9 @@ import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
 import com.alefinot.dashboardpp.ui.theme.HudeSectionTitle
 import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
-import com.alefinot.dashboardpp.ui.theme.HudPalettes
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudTouch
+import com.alefinot.dashboardpp.ui.theme.LocalHudPalette
 import com.alefinot.dashboardpp.ui.theme.hudCard
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -394,10 +394,13 @@ fun TrendChartView(
     val ch = channels[index]
     val accent = accentOf(index)
     // The plot's chrome inks, read once here for the Canvas below (its draw scope is
-    // not a composable context; the helpers it calls are plain functions).
-    val gridInk = HudPalettes.dark.cardHairline
-    val axisInk = HudPalettes.dark.hairline
-    val cursorInk = HudPalettes.dark.textDim
+    // not a composable context; the helpers it calls are plain functions). From the
+    // active palette, so the chart follows the theme (redesign plan step 4).
+    val p = LocalHudPalette.current
+    val gridInk = p.cardHairline
+    val axisInk = p.hairline
+    val cursorInk = p.textDim
+    val cursorDotInk = p.textPrimary
     val density = LocalDensity.current
     var outer by remember { mutableStateOf(IntSize.Zero) }
     val gutterPx = with(density) { GUTTER.toPx() }
@@ -498,7 +501,13 @@ fun TrendChartView(
             drawAverageRule(ch.avg, scale, yOf, left, size.width, bottom, accent)
             drawEnvelope(sink, frame.filled, xOf, scale, yOf, bottom, accent)
             if (state.cursorSec >= 0) {
-                drawCursor(xOf(state.cursorSec), bottom, cursorBucketY(sink, frame.filled, state.cursorSec, yOf), cursorInk)
+                drawCursor(
+                    xOf(state.cursorSec),
+                    bottom,
+                    cursorBucketY(sink, frame.filled, state.cursorSec, yOf),
+                    cursorInk,
+                    cursorDotInk,
+                )
             }
         }
 
@@ -780,9 +789,9 @@ private fun DrawScope.drawEnvelope(
 }
 
 /** The cursor: a hairline at the tapped instant, and a dot on the bucket it stands on. */
-private fun DrawScope.drawCursor(x: Float, bottom: Float, y: Float, lineInk: Color) {
+private fun DrawScope.drawCursor(x: Float, bottom: Float, y: Float, lineInk: Color, dotInk: Color) {
     drawLine(lineInk, Offset(x, 0f), Offset(x, bottom), 1f)
-    if (y >= 0f) drawCircle(HudPalettes.dark.textPrimary, radius = 3f, center = Offset(x, y))
+    if (y >= 0f) drawCircle(dotInk, radius = 3f, center = Offset(x, y))
 }
 
 // ---------------------------------------------------------------------- small helpers

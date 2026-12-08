@@ -181,7 +181,10 @@ class TripPageLayoutTest {
         assertTrue("seconds only while they carry information", chart.contains("showSecondsOnAxis(state.spanSec)"))
         assertTrue("the whole-drive average rule", chart.contains("drawAverageRule(ch.avg"))
         assertTrue("the low/high envelope", chart.contains("drawEnvelope(sink, frame.filled"))
-        assertTrue("the cursor readout", chart.contains("drawCursor(xOf(state.cursorSec)"))
+        // The call grew the cursor's two inks as arguments (redesign step 4: the cursor
+        // follows the theme), so it no longer fits on one line; the pinned fact is that
+        // the cursor is drawn at the tapped instant, not the call's shape.
+        assertTrue("the cursor readout", Regex("drawCursor\\(\\s*xOf\\(state\\.cursorSec\\)").containsMatchIn(chart))
     }
 
     @Test
