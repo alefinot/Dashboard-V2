@@ -10,10 +10,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -219,9 +219,11 @@ private val SHEET_EASE = FastOutSlowInEasing
  * it, with the sheet's own section headings kept as sub-headings. A section heading that
  * merely repeats the element's name is dropped — the header already said it once.
  *
- * The panel takes the bottom of the window and most of its height: a bar element's
- * sheet is fourteen rows deep, and a sheet one must fight to scroll inside a half
- * screen is the complaint the Material default invites.
+ * The panel takes the bottom of the window and **only as much height as its rows need**:
+ * a two-axis element's sheet is two axes tall, a bar element's fourteen-row sheet reaches
+ * the 88%-of-the-window cap and scrolls inside it. It used to default to the full 88%
+ * whatever the content (maintainer's order, 2026-12-08: *open only till all the settings
+ * are shown on screen*).
  */
 @Composable
 fun LayoutElementSheet(
@@ -263,10 +265,14 @@ fun LayoutElementSheet(
         }
     }
     BackHandler(onBack = { exiting = true })
-    Box(
+    BoxWithConstraints(
         // The scrim rides the same fraction as the panel, so the dim leaves with the
         // sheet rather than vanishing a frame after it. It still swallows every tap,
         // the house rule for a modal (see [com.alefinot.dashboardpp.ui.components.HudConfirmDialog]).
+        // BoxWithConstraints (not Box) because the panel's height cap is a fraction of
+        // *this* box: the sheet hugs its content and only reaches 88% of the window
+        // when the element's rows are deep enough to need it (maintainer's order,
+        // 2026-12-08: *open only till all the settings are shown*).
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = 1f - slide.value }
@@ -281,7 +287,7 @@ fun LayoutElementSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f)
+                .heightIn(max = maxHeight * 0.88f)
                 .graphicsLayer { translationY = slide.value * size.height }
                 .hudGlass(
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(
@@ -312,9 +318,12 @@ fun LayoutElementSheet(
                     )
                 }
             }
+            // No weight here: the body wraps its rows, so a two-axis element's sheet
+            // is two axes tall. The outer column's heightIn cap is what bounds it —
+            // when the rows are deeper than 88% of the window, this column's
+            // verticalScroll takes the remainder and scrolls inside it.
             Column(
-                Modifier.weight(1f)
-                    .fillMaxWidth()
+                Modifier.fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
