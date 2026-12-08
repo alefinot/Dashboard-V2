@@ -1,13 +1,19 @@
 package com.alefinot.dashboardpp.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,19 +32,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.components.HudEnter
 import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.HudInput
 import com.alefinot.dashboardpp.ui.components.HudInputStyle
-import com.alefinot.dashboardpp.ui.components.HudOverlayScrim
 import com.alefinot.dashboardpp.ui.components.HudSlider
 import com.alefinot.dashboardpp.ui.components.HudToggle
 import com.alefinot.dashboardpp.ui.components.hudPressable
 import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.HudeParamName
 import com.alefinot.dashboardpp.ui.theme.hudCard
@@ -64,13 +71,16 @@ import com.alefinot.dashboardpp.ui.screens.settings.ConfigStore.SettingsState
  * the presentation never placed in an element lands in the trailing "Other rows" bucket
  * rather than off the page.
  *
- * The sheet deliberately uses the app's own modal vocabulary ([HudOverlayScrim],
- * [HudEnter], `hudGlass`) rather than Material's `ModalBottomSheet`: every other modal
+ * The sheet deliberately uses the app's own modal vocabulary (the `hudGlass` panel and
+ * `HudColors.Scrim` dim) rather than Material's `ModalBottomSheet`: every other modal
  * on this page — the factory-reset ask, the photo crop — is drawn from those pieces,
  * and a Material sheet would arrive with its own tonal colors, drag handle and scrim
- * rules that nothing else in the app answers to. Dismissal follows the same house rule
- * as [com.alefinot.dashboardpp.ui.components.HudConfirmDialog]: the scrim swallows
- * taps, the X and the back button close.
+ * rules that nothing else in the app answers to. Unlike the earlier fade-in entrance,
+ * the sheet now slides in from the bottom of the window and slides back out the way it
+ * came (`Animatable` on one fraction, both directions, on the page's control easing),
+ * so the menu's journey matches the words "it rises from the bottom". Dismissal keeps
+ * the same house rule as [com.alefinot.dashboardpp.ui.components.HudConfirmDialog]:
+ * the scrim swallows taps, the X and the back button close.
  */
 
 /**
@@ -169,6 +179,25 @@ private fun LayoutElementRow(
                     )
                 }
             }
+            // The pen every element row carries, and the sheet's door drawn where a
+            // finger looks for an edit. It is also what makes every row the same
+            // height: the 44 dp control box the Visible switch already gives the rows
+            // that have one now rides the rows that have none too — Viewport Center
+            // used to sit a switch's height short of its neighbours.
+            Box(
+                Modifier
+                    .padding(start = 8.dp)
+                    .hudPressable(enabled = enabled, onClick = onOpen)
+                    .size(44.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    HudIcons.Edit,
+                    contentDescription = "edit ${element.label} settings",
+                    colorFilter = ColorFilter.tint(HudColors.Cyan),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -192,87 +221,126 @@ fun LayoutElementSheet(
     enabled: Boolean,
     onDismiss: () -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
-    HudOverlayScrim(contentAlignment = Alignment.BottomCenter) {
-        HudEnter(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .fillMaxHeight(0.88f)
-                    .hudGlass(
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                            topStart = 16.dp, topEnd = 16.dp,
-                        ),
-                    )
-                    .padding(horizontal = 16.dp),
+    // The sheet's whole journey is one fraction: 0 = arrived, 1 = off the bottom of
+    // the window. It is composed at 1 and slides up on the page's control easing; a
+    // dismiss slides it back to 1 and only then drops it, so the menu leaves the way
+    // it came instead of blinking out mid-tap. With motion off it is composed arrived
+    // and dismissed in the same frame, which is what it did before this existed.
+    val slide = remember { Animatable(if (HudMotion.enabled) 1f else 0f) }
+    var exiting by remember { mutableStateOf(false) }
+    val dismiss = { exiting = true }
+    LaunchedEffect(Unit) {
+        if (HudMotion.enabled) {
+            slide.animateTo(0f, tween(HudMotion.SHORT_MS, easing = HudMotion.Ease))
+        }
+    }
+    LaunchedEffect(exiting) {
+        if (exiting) {
+            slide.animateTo(
+                1f,
+                tween(
+                    if (HudMotion.enabled) HudMotion.SHORT_MS else 0,
+                    easing = HudMotion.Ease,
+                ),
+            )
+            onDismiss()
+        }
+    }
+    BackHandler(onBack = { exiting = true })
+    Box(
+        // The scrim rides the same fraction as the panel, so the dim leaves with the
+        // sheet rather than vanishing a frame after it. It still swallows every tap,
+        // the house rule for a modal (see [com.alefinot.dashboardpp.ui.components.HudConfirmDialog]).
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = 1f - slide.value }
+            .background(HudColors.Scrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f)
+                .graphicsLayer { translationY = slide.value * size.height }
+                .hudGlass(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                        topStart = 16.dp, topEnd = 16.dp,
+                    ),
+                )
+                .padding(horizontal = 16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                Text(
+                    element.label,
+                    style = HudeParamName(),
+                    color = HudColors.Cyan,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier.size(44.dp).hudPressable(onClick = dismiss),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        element.label,
-                        style = HudeParamName(),
-                        color = HudColors.Cyan,
-                        modifier = Modifier.weight(1f),
+                    Image(
+                        HudIcons.Close,
+                        contentDescription = "close ${element.label} settings",
+                        colorFilter = ColorFilter.tint(HudColors.TextDim),
+                        modifier = Modifier.size(18.dp),
                     )
-                    Box(
-                        Modifier.size(44.dp).hudPressable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            HudIcons.Close,
-                            contentDescription = "close ${element.label} settings",
-                            colorFilter = ColorFilter.tint(HudColors.TextDim),
-                            modifier = Modifier.size(18.dp),
+                }
+            }
+            Column(
+                Modifier.weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                // Sections as they come; only the first row *after* a section name
+                // pays for the heading, and a heading equal to the element's name is
+                // the presentation's bookkeeping, not information.
+                var lastSection: String? = null
+                for (item in element.items) {
+                    val section = item.section
+                    if (section != null && section != element.label && section != lastSection) {
+                        Text(
+                            section,
+                            style = HudeParamName(),
+                            color = HudColors.TextDim,
+                            modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                        )
+                    }
+                    lastSection = section
+                    if (item.kind == ValueKind.XY) {
+                        PositionBlock(
+                            element = element,
+                            item = item,
+                            view = state.rows[item.key],
+                            state = state,
+                            enabled = enabled,
+                            store = store,
+                        )
+                    } else {
+                        SettingsRow(
+                            item = item,
+                            view = state.rows[item.key],
+                            imperial = imperial,
+                            unitSwap = unitSwap,
+                            enabled = enabled,
+                            onEdit = { x, y -> store.edit(item, x, y) },
+                            onReset = { store.reset(item) },
                         )
                     }
                 }
-                Column(
-                    Modifier.weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    // Sections as they come; only the first row *after* a section name
-                    // pays for the heading, and a heading equal to the element's name is
-                    // the presentation's bookkeeping, not information.
-                    var lastSection: String? = null
-                    for (item in element.items) {
-                        val section = item.section
-                        if (section != null && section != element.label && section != lastSection) {
-                            Text(
-                                section,
-                                style = HudeParamName(),
-                                color = HudColors.TextDim,
-                                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
-                            )
-                        }
-                        lastSection = section
-                        if (item.kind == ValueKind.XY) {
-                            PositionBlock(
-                                element = element,
-                                item = item,
-                                view = state.rows[item.key],
-                                state = state,
-                                enabled = enabled,
-                                store = store,
-                            )
-                        } else {
-                            SettingsRow(
-                                item = item,
-                                view = state.rows[item.key],
-                                imperial = imperial,
-                                unitSwap = unitSwap,
-                                enabled = enabled,
-                                onEdit = { x, y -> store.edit(item, x, y) },
-                                onReset = { store.reset(item) },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
             }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
