@@ -311,7 +311,7 @@ int TZ_DST_RULE = TZ_DST_RULE_EU;
 // again - per-character display updates and the 120px digit realignment - the
 // maintainer chose "both lines to 2.1.5" on 2026-11-29, so the image marker, the
 // release title and the app's versionName all read the same number.
-#define FW_VERSION_STR "2.1.5"
+#define FW_VERSION_STR "2.1.6"
 const char FW_VERSION[] = FW_VERSION_STR;
 
 // Self-describing marker for the firmware image. Anything holding a .bin - the
