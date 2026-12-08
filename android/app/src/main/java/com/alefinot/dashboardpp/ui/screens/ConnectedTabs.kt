@@ -77,6 +77,7 @@ import com.alefinot.dashboardpp.viewmodel.TripsViewModel
 import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
+import com.alefinot.dashboardpp.ui.theme.ThemePref
 import com.alefinot.dashboardpp.ui.theme.hudGlass
 import com.alefinot.dashboardpp.ui.theme.HudeFormLabel
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -219,6 +220,17 @@ fun AppShell(
     // true whenever the picker writes the store.
     val mapStyle by settings.mapStyle.collectAsStateWithLifecycle(initialValue = "")
     LaunchedEffect(mapStyle) { MapStylePref.set(mapStyle) }
+    // The look, mirrored the same way: the picker below the shell writes the store and the
+    // mirror together, and this keeps the mirror true whenever anything else writes the
+    // store - so the shell recomposes on the owner's pick with no restart.
+    //
+    // The empty string is "DataStore has not answered yet", not an opinion: mirroring it
+    // would flip the app to SYSTEM (the phone's own mode) in the window before the
+    // store's real row lands - a flip-flop that churns the tree and drops taps (bench,
+    // 2026-12-08). The warm read in MainActivity already seeded the real row before the
+    // first frame; this guard only skips the placeholder.
+    val themeId by settings.themeMode.collectAsStateWithLifecycle(initialValue = "")
+    LaunchedEffect(themeId) { if (themeId.isNotEmpty()) ThemePref.set(themeId) }
 
     val pager = rememberPagerState(initialPage = BarLayout.homePage, pageCount = { BarLayout.pages.size })
     // The settled page. The bar's selection and which screen is `active` both follow

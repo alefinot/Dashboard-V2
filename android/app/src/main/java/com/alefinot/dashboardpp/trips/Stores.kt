@@ -269,6 +269,21 @@ class RecorderSettings(context: Context) {
     }
 
     /**
+     * The app's look (App Settings → General → APPEARANCE): the enum name of
+     * `ui/theme/ThemeMode` - `SYSTEM`, `DARK` or `LIGHT`. An empty or unknown row is not
+     * an error: it resolves to SYSTEM, the same leniency the map style gives an id this
+     * build does not know. It lives in this store for the same reason the motion switch
+     * and the map ground do - this DataStore is where the app keeps its preferences.
+     */
+    val themeMode: Flow<String> =
+        store.data.catch { emit(emptyPreferences()) }
+            .map { it[KEY_THEME] ?: "" }
+
+    suspend fun setThemeMode(mode: String) {
+        store.editLogged(LOG_TAG) { it[KEY_THEME] = mode }
+    }
+
+    /**
      * The map ground the owner chose, as its id (see the app's `MapStyles`). An id this
      * build does not know is not an error and never resets the owner's other settings: the
      * reader falls back to the shipped default, which is what makes removing a style
@@ -374,6 +389,7 @@ class RecorderSettings(context: Context) {
         routeQuality.first()
         adaptiveQuality.first()
         tripSyncEnabled.first()
+        themeMode.first()
         mapStyle.first()
         mapCycle.first()
         tutorialHidden.first()
@@ -456,6 +472,7 @@ class RecorderSettings(context: Context) {
         private val KEY_ROUTE_QUALITY = intPreferencesKey("route_quality")
         private val KEY_ADAPTIVE_QUALITY = booleanPreferencesKey("adaptive_quality")
         private val KEY_TRIP_SYNC = booleanPreferencesKey("trip_sync_enabled")
+        private val KEY_THEME = stringPreferencesKey("theme_mode")
         private val KEY_MAP_STYLE = stringPreferencesKey("map_style")
         private val KEY_MAP_CYCLE = stringPreferencesKey("map_cycle")
         private val KEY_BACKGROUND = booleanPreferencesKey("background_link_enabled")

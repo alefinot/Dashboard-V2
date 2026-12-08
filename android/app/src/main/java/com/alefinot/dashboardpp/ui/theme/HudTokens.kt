@@ -251,11 +251,18 @@ object HudBrushes {
      */
     val title: Brush
         @Composable @ReadOnlyComposable
-        get() = Brush.linearGradient(
-            0f to Hud.white,
-            0.3f to Hud.white,
-            1f to Hud.accent,
-        )
+        get() = if (LocalHudPalette.current === HudPalettes.dark) {
+            Brush.linearGradient(
+                0f to Hud.white,
+                0.3f to Hud.white,
+                1f to Hud.accent,
+            )
+        } else {
+            // The plan's light-theme rule: a plain accent, no gradient. A gradient
+            // that starts in white is invisible on a white page - only its cyan tail
+            // shows, which reads as a washed-out heading.
+            Brush.linearGradient(0f to Hud.accent, 1f to Hud.accent)
+        }
 }
 
 /**

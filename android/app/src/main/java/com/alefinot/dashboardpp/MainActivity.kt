@@ -19,6 +19,7 @@ import com.alefinot.dashboardpp.ui.map.MapStylePref
 import com.alefinot.dashboardpp.ui.screens.DashboardRoot
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudTheme
+import com.alefinot.dashboardpp.ui.theme.ThemePref
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -138,6 +139,11 @@ class MainActivity : ComponentActivity() {
             val settings = RecorderSettings(application)
             withContext(Dispatchers.IO) { settings.warm() }
             HudMotion.setPrefEnabled(settings.motionEnabled.first())
+            // The look, for the same reason and by the same mechanism as the two below: a
+            // theme that asked DataStore itself would draw its first frame on SYSTEM and
+            // swap palettes a beat later. Mirrored here, a cold start opens on the palette
+            // the owner chose.
+            ThemePref.set(settings.themeMode.first())
             // The map ground, for the same reason and by the same mechanism: a map that
             // asked DataStore itself would draw its first frame on the shipped default and
             // swap the basemap a beat later. Mirrored here, the first map a cold start shows
