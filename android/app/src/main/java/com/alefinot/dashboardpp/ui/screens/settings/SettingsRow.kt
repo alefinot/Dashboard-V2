@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alefinot.dashboardpp.ui.components.HudButton
 import com.alefinot.dashboardpp.ui.components.HudButtonStyle
+import com.alefinot.dashboardpp.ui.components.HudColorPicker
 import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.HudInput
 import com.alefinot.dashboardpp.ui.components.HudInputStyle
@@ -653,6 +654,10 @@ private fun ColorControl(
     onCommit: (String) -> Unit,
 ) {
     var hex by remember(item.key, box) { mutableStateOf(box?.toString().orEmpty()) }
+    // The picker's door: the swatch is the tap target that opens the real picker
+    // (maintainer's order, 2026-12-08). It is a window-level dialog inside, so it
+    // composes here without care for the scroll it sits in.
+    var pickerOpen by remember(item.key) { mutableStateOf(false) }
     // One commit path for the typed hex, shared by the keyboard's `Done` and by focus loss:
     // write the normalised colour only when it parses, so a half-typed value is left alone
     // and re-seeds from the stored one rather than committing garbage.
@@ -664,6 +669,7 @@ private fun ColorControl(
     ) {
         Box(
             Modifier.size(26.dp).clip(RoundedCornerShape(4.dp))
+                .hudPressable(enabled = enabled, onClickLabel = "Open the colour picker") { pickerOpen = true }
                 .background(parseHex(hex) ?: HudColors.Field)
                 .border(1.dp, HudColors.Hairline, RoundedCornerShape(4.dp)),
         )
@@ -690,6 +696,16 @@ private fun ColorControl(
                     .border(1.dp, HudColors.Hairline, RoundedCornerShape(3.dp)),
             )
         }
+    }
+    if (pickerOpen) {
+        HudColorPicker(
+            title = item.label,
+            initialHex = hex,
+            onDismiss = { pickerOpen = false },
+            // The picker's commit is the row's own commit path: normalised `#rrggbb`
+            // into the same store, debounced like every other edit on the page.
+            onCommit = { onCommit(it) },
+        )
     }
 }
 
