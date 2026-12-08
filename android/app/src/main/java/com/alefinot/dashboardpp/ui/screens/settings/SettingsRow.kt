@@ -642,9 +642,6 @@ fun sliderSteps(lo: Double, hi: Double, step: Double): Int {
     return (((hi - lo) / step).toInt() - 1).coerceAtLeast(0)
 }
 
-/** Quick picks, taken from the unit's own colour defaults in `CFG_TABLE`. */
-private val COLOR_PRESETS = listOf("#ffffff", "#ff0000", "#ffff00", "#00ff00")
-
 @Composable
 private fun ColorControl(
     item: SchemaItem,
@@ -653,15 +650,11 @@ private fun ColorControl(
     wide: Boolean,
     onCommit: (String) -> Unit,
 ) {
-    var hex by remember(item.key, box) { mutableStateOf(box?.toString().orEmpty()) }
-    // The picker's door: the swatch is the tap target that opens the real picker
-    // (maintainer's order, 2026-12-08). It is a window-level dialog inside, so it
-    // composes here without care for the scroll it sits in.
+    // The row is the swatch and nothing else (maintainer's order, 2026-12-08: the four
+    // preset chips and the typed hex leave the row — the picker carries the hex, and the
+    // chips went with them). The stored hex seeds the picker; the swatch wears it.
+    val hex = box?.toString().orEmpty()
     var pickerOpen by remember(item.key) { mutableStateOf(false) }
-    // One commit path for the typed hex, shared by the keyboard's `Done` and by focus loss:
-    // write the normalised colour only when it parses, so a half-typed value is left alone
-    // and re-seeds from the stored one rather than committing garbage.
-    val commitHex: () -> Unit = { parseHex(hex)?.let { onCommit(normalizeHex(hex)) } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.widthIn(max = if (wide) 420.dp else Dp.Infinity)
@@ -673,29 +666,6 @@ private fun ColorControl(
                 .background(parseHex(hex) ?: HudColors.Field)
                 .border(1.dp, HudColors.Hairline, RoundedCornerShape(4.dp)),
         )
-        HudInput(
-            value = hex,
-            onValueChange = { raw ->
-                hex = raw.filter { it.isDigit() || "abcdefABCDEF#".contains(it) }
-            },
-            modifier = Modifier.width(SettingsValueSlot).padding(start = 6.dp),
-            style = HudInputStyle.BARE,
-            textAlign = TextAlign.Center,
-            onDone = commitHex,
-            onBlur = commitHex,
-        )
-        for (preset in COLOR_PRESETS) {
-            Box(
-                Modifier.size(18.dp).padding(start = 4.dp)
-                    .hudPressable(enabled = enabled) {
-                        hex = preset
-                        onCommit(preset)
-                    }
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(parseHex(preset) ?: Color.Transparent)
-                    .border(1.dp, HudColors.Hairline, RoundedCornerShape(3.dp)),
-            )
-        }
     }
     if (pickerOpen) {
         HudColorPicker(
