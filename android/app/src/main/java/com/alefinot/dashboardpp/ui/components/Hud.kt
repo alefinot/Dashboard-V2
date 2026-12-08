@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudTouch
@@ -157,14 +157,18 @@ fun HudButton(
         HudButtonStyle.SECONDARY -> null        // .btn-secondary is a flat fill
     }
     val border = when (style) {
-        HudButtonStyle.PRIMARY -> HudColors.CyanDim              // rgba(0,229,255,.3)
-        HudButtonStyle.SECONDARY -> Color(0x1AFFFFFF)            // rgba(255,255,255,.1)
-        HudButtonStyle.WARNING -> Color(0x66FF9100)              // rgba(255,145,0,.4)
-        HudButtonStyle.DANGER -> Color(0x66FF1744)               // rgba(255,23,68,.4)
+        HudButtonStyle.PRIMARY -> Hud.accentDim              // rgba(0,229,255,.3)
+        HudButtonStyle.SECONDARY -> Hud.white.copy(alpha = 0.1f)   // rgba(255,255,255,.1)
+        HudButtonStyle.WARNING -> Hud.warning.copy(alpha = 0.4f)   // rgba(255,145,0,.4)
+        HudButtonStyle.DANGER -> Hud.danger.copy(alpha = 0.4f)     // rgba(255,23,68,.4)
     }
     val foreground = when (style) {
-        HudButtonStyle.PRIMARY -> HudColors.White
-        HudButtonStyle.SECONDARY -> HudColors.TextPrimary
+        HudButtonStyle.PRIMARY -> Hud.white
+        HudButtonStyle.SECONDARY -> Hud.textPrimary
+        // The light inks of the warning/danger gradients: they sit *on* a coloured
+        // surface, like [Hud.white] on the accent, and the gradient itself is a
+        // theme-layer brush (HudBrushes) - so these stay literals until the
+        // component-polish pass retunes both together.
         HudButtonStyle.WARNING -> Color(0xFFFFB74D)              // .btn-warning color
         HudButtonStyle.DANGER -> Color(0xFFFF8A80)               // .btn-danger color
     }
@@ -177,7 +181,7 @@ fun HudButton(
             // `box-shadow: 0 2px 8px rgba(0,0,0,.2)`, deepening on the active state.
             .shadow(
                 if (pressed) 4.dp else 2.dp, shape, clip = false,
-                ambientColor = HudColors.Shadow, spotColor = HudColors.Shadow,
+                ambientColor = Hud.shadow, spotColor = Hud.shadow,
             )
             .clip(shape)
             .then(
@@ -241,13 +245,18 @@ fun HudToggle(
     label: String? = null,
     onToggle: (Boolean) -> Unit,
 ) {
+    // The switch keeps the old page's `.adv-switch` values pixel-for-pixel (2026-12-08
+    // plan, step 1: dark stays the old values): the track-on is the page's pure cyan
+    // rgba(0,255,255,.25) - not the brand accent's #00E5FF - and the off track/knob
+    // greys are its own. The component-polish pass retunes this control (and its light
+    // values) as a whole.
     val track by animateColorAsState(
         if (on) Color(0x4000FFFF) else Color(0xFF2A2A2A),
         tween(HudMotion.SWITCH_MS, easing = HudMotion.Ease),
         label = "switchTrack",
     )
     val knobColor by animateColorAsState(
-        if (on) HudColors.Cyan else Color(0xFF666666),
+        if (on) Hud.accent else Color(0xFF666666),
         tween(HudMotion.SWITCH_MS, easing = HudMotion.Ease),
         label = "switchKnob",
     )
@@ -362,7 +371,7 @@ fun HudOverlayScrim(
         modifier
             .fillMaxSize()
             .graphicsLayer { alpha = fade.value }
-            .background(HudColors.Scrim)
+            .background(Hud.scrim)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -456,9 +465,9 @@ fun HudInput(
             // either: the text is the control, so the animation stays defined (the labels
             // below stay valid) and simply never moves.
             bare -> Color.Transparent
-            !focused -> if (search) HudColors.Panel else HudColors.Field
-            search -> HudColors.PanelFocus
-            else -> HudColors.FieldFocus
+            !focused -> if (search) Hud.panel else Hud.field
+            search -> Hud.panelFocus
+            else -> Hud.fieldFocus
         },
         tween(if (search) HudMotion.SHORT_MS else HudMotion.SWITCH_MS, easing = HudMotion.Ease),
         label = "inputFill",
@@ -466,8 +475,8 @@ fun HudInput(
     val edge by animateColorAsState(
         when {
             bare -> Color.Transparent
-            focused -> HudColors.Cyan
-            else -> HudColors.Hairline
+            focused -> Hud.accent
+            else -> Hud.hairline
         },
         tween(if (search) HudMotion.SHORT_MS else HudMotion.SWITCH_MS, easing = HudMotion.Ease),
         label = "inputEdge",
@@ -481,7 +490,7 @@ fun HudInput(
         label = "inputLift",
     )
     val glow by animateColorAsState(
-        if (focused && search) HudColors.CyanDim else HudColors.Shadow,
+        if (focused && search) Hud.accentDim else Hud.shadow,
         tween(if (search) HudMotion.SHORT_MS else HudMotion.SWITCH_MS, easing = HudMotion.Ease),
         label = "inputGlow",
     )
@@ -496,7 +505,7 @@ fun HudInput(
     )
     val sizedStyle = if (textSize == TextUnit.Unspecified) baseStyle else baseStyle.copy(fontSize = textSize)
     val valueStyle = sizedStyle.merge(
-        TextStyle(color = HudColors.TextPrimary, textAlign = textAlign),
+        TextStyle(color = Hud.textPrimary, textAlign = textAlign),
     )
     BasicTextField(
         value = value,
@@ -505,7 +514,7 @@ fun HudInput(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         textStyle = valueStyle,
-        cursorBrush = SolidColor(HudColors.Cyan),
+        cursorBrush = SolidColor(Hud.accent),
         modifier = modifier
             .onGloballyPositioned { coords ->
                 val r = coords.boundsInRoot()
@@ -559,7 +568,7 @@ fun HudInput(
                             // there, and a small dim echo of it in the wrong corner reads as a
                             // bug rather than as a hint.
                             placeholder,
-                            style = valueStyle.copy(color = HudColors.TextDim),
+                            style = valueStyle.copy(color = Hud.textDim),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -577,7 +586,7 @@ fun HudInput(
                             // `fillMaxWidth`.
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp)
                                 .background(
-                                    if (focused) HudColors.Cyan else Color.Transparent,
+                                    if (focused) Hud.accent else Color.Transparent,
                                 ),
                         )
                     }
@@ -596,12 +605,12 @@ fun HudInput(
  * refresh has always drawn.
  */
 @Composable
-fun ScanProgressRing(progress: Float, modifier: Modifier = Modifier, ink: Color = HudColors.Cyan) {
+fun ScanProgressRing(progress: Float, modifier: Modifier = Modifier, ink: Color = Hud.accent) {
     CircularProgressIndicator(
         progress = { progress },
         modifier = modifier,
         color = ink,
-        trackColor = HudColors.Hairline,
+        trackColor = Hud.hairline,
         strokeWidth = 3.dp,
     )
 }
@@ -622,14 +631,14 @@ fun ScanRing(progress: Float, modifier: Modifier = Modifier) {
         !HudMotion.enabled -> CircularProgressIndicator(
             progress = { 0.35f },
             modifier = modifier,
-            color = HudColors.Cyan,
-            trackColor = HudColors.Hairline,
+            color = Hud.accent,
+            trackColor = Hud.hairline,
             strokeWidth = 3.dp,
         )
         else -> CircularProgressIndicator(
             modifier = modifier,
-            color = HudColors.Cyan,
-            trackColor = HudColors.Hairline,
+            color = Hud.accent,
+            trackColor = Hud.hairline,
             strokeWidth = 3.dp,
         )
     }

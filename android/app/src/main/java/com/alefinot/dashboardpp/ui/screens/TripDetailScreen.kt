@@ -62,7 +62,7 @@ import com.alefinot.dashboardpp.ui.components.hudNum
 import com.alefinot.dashboardpp.ui.components.hudPressable
 import com.alefinot.dashboardpp.ui.map.RouteMap
 import com.alefinot.dashboardpp.ui.map.rememberAdaptiveRouteLevel
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -135,13 +135,13 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
 
     if (state == DetailState.Unreadable) {
         Column(
-            Modifier.fillMaxSize().background(HudColors.Bg).padding(16.dp),
+            Modifier.fillMaxSize().background(Hud.bg).padding(16.dp),
         ) {
-            Text("TRIP UNREADABLE", color = HudColors.Red, style = HudeSectionTitle())
+            Text("TRIP UNREADABLE", color = Hud.danger, style = HudeSectionTitle())
             Spacer(Modifier.height(12.dp))
             Text(
                 "File unreadable. It is still on disk until you delete it.",
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 style = HudeCfgNote(),
             )
             Spacer(Modifier.height(16.dp))
@@ -186,7 +186,7 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
 
     // The page sits on the page's flat black. Two panes, fixed: the hero keeps its
     // ground and the scroll column gets whatever is left.
-    Box(Modifier.fillMaxSize().background(HudColors.Bg)) {
+    Box(Modifier.fillMaxSize().background(Hud.bg)) {
         Column(Modifier.fillMaxSize()) {
             // ── The hero: the drive's ground, pinned. Not inside the scroll column,
             // so a map pan is a map pan and never a flung list. ──
@@ -212,7 +212,7 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
                         // The same pane, holding the honest answer instead of a route: a drive
                         // with no fixes still has every figure on this page, it just has no shape.
                         Box(
-                            Modifier.fillMaxSize().hudCard(fill = HudColors.Msg).padding(12.dp),
+                            Modifier.fillMaxSize().hudCard(fill = Hud.msg).padding(12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -221,7 +221,7 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
                                 } else {
                                     "Only one position."
                                 },
-                                color = HudColors.TextMuted,
+                                color = Hud.textMuted,
                                 style = HudeCfgNote(),
                             )
                         }
@@ -289,7 +289,7 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
                     // must be able to say what it is opening on its first frame.
                     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                         .format(Date(summary?.startMs ?: row.startMs)),
-                    color = HudColors.TextPrimary,
+                    color = Hud.textPrimary,
                     style = HudeHeading().copy(fontSize = 17.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -299,7 +299,7 @@ fun TripDetailScreen(row: TripRow, vm: TripsViewModel, onDismiss: () -> Unit) {
                 // have been renamed or emptied since then [plan §6].
                 Text(
                     vehicleLine(row),
-                    color = HudColors.TextMuted,
+                    color = Hud.textMuted,
                     style = HudeCfgNote(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -384,14 +384,14 @@ private sealed interface DetailState {
 @Composable
 private fun LoadingPane() {
     Box(
-        Modifier.fillMaxSize().hudCard(fill = HudColors.Msg).padding(12.dp),
+        Modifier.fillMaxSize().hudCard(fill = Hud.msg).padding(12.dp),
         // Centred, not pinned to the top-left: the floating bar owns the top of this pane, and a
         // sentence half under it answers nothing (bench, 2026-11-24). It goes where the route will.
         contentAlignment = Alignment.Center,
     ) {
         Text(
             "reading the drive\u2026",
-            color = HudColors.TextMuted,
+            color = Hud.textMuted,
             style = HudeCfgNote(),
         )
     }
@@ -479,7 +479,7 @@ private fun DetailBody(
             sharedStorage, AppRoot.grantPath(android.os.Build.VERSION.SDK_INT),
             AppRoot.sharedRootLabel(), AppRoot.TRIPS,
         ),
-        color = HudColors.TextDim,
+        color = Hud.textDim,
         style = MaterialTheme.typography.bodySmall,
     )
     Spacer(Modifier.height(10.dp))
@@ -510,15 +510,15 @@ private fun HeroBand(s: TripSummary, modifier: Modifier = Modifier) {
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column {
-                Text("DISTANCE", color = HudColors.TextMuted, style = HudeFormLabel())
+                Text("DISTANCE", color = Hud.textMuted, style = HudeFormLabel())
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         hudNum(s.distanceKm, 2),
-                        color = HudColors.TextPrimary,
+                        color = Hud.textPrimary,
                         style = HudeMetric().copy(brush = HudBrushes.title),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("km", color = HudColors.TextMuted, style = HudeMetricUnit())
+                    Text("km", color = Hud.textMuted, style = HudeMetricUnit())
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -536,12 +536,12 @@ private fun HeroFig(label: String, value: String, unit: String = "") {
         Modifier.padding(start = 18.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        Text(label, color = HudColors.TextMuted, style = HudeFormLabel())
+        Text(label, color = Hud.textMuted, style = HudeFormLabel())
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = HudColors.TextPrimary, style = HudePerfValue())
+            Text(value, color = Hud.textPrimary, style = HudePerfValue())
             if (unit.isNotEmpty()) {
                 Spacer(Modifier.width(4.dp))
-                Text(unit, color = HudColors.TextDim, style = HudePerfLabel())
+                Text(unit, color = Hud.textDim, style = HudePerfLabel())
             }
         }
     }
@@ -575,14 +575,14 @@ private fun RunsCard(
                 seen > runs.size -> "${runs.size} of $seen runs"
                 else -> "${runs.size} runs"
             },
-            color = HudColors.TextMuted,
+            color = Hud.textMuted,
             style = HudeCfgNote(),
         )
         Spacer(Modifier.weight(1f))
         if (best != null) {
             Text(
                 "BEST ${hudNum(best.seconds, 2)} s",
-                color = HudColors.Green,
+                color = Hud.success,
                 style = HudeSectionTitle(0.2f / 13f),
             )
         }
@@ -596,36 +596,36 @@ private fun RunsCard(
             Modifier.fillMaxWidth().padding(bottom = 6.dp)
                 .hudPressable(role = Role.Button, onClick = { onRun(run) })
                 .hudCard(
-                    fill = if (selected) HudColors.CardInner else HudColors.Msg,
-                    borderColor = if (selected) HudColors.Cyan else HudColors.CardHairline,
+                    fill = if (selected) Hud.cardInner else Hud.msg,
+                    borderColor = if (selected) Hud.accent else Hud.cardHairline,
                 )
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 "${run.id}",
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 style = HudePerfLabel(),
                 modifier = Modifier.width(22.dp),
             )
-            Text(clock.format(Date(run.startedAtMs)), color = HudColors.TextMuted, style = HudeTable())
+            Text(clock.format(Date(run.startedAtMs)), color = Hud.textMuted, style = HudeTable())
             Spacer(Modifier.weight(1f))
             if (run.id == best?.id) {
-                Text("BEST", color = HudColors.Green, style = HudeSectionTitle(0.2f / 13f))
+                Text("BEST", color = Hud.success, style = HudeSectionTitle(0.2f / 13f))
                 Spacer(Modifier.width(10.dp))
             }
             Text(
                 "${hudNum(run.finishSpeedKmh, 0)} km/h",
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 style = HudePerfLabel(),
             )
             Spacer(Modifier.width(12.dp))
             // The number the unit timed, in the same yellow the line on the map is drawn in:
             // row and line are one measurement wearing two ink.
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(hudNum(run.seconds, 2), color = HudColors.Yellow, style = HudePerfValue())
+                Text(hudNum(run.seconds, 2), color = Hud.yellow, style = HudePerfValue())
                 Spacer(Modifier.width(3.dp))
-                Text("s", color = HudColors.TextDim, style = HudePerfLabel())
+                Text("s", color = Hud.textDim, style = HudePerfLabel())
             }
         }
     }
@@ -645,7 +645,7 @@ private fun MenuRow(glyph: ImageVector, label: String, onClick: () -> Unit) {
             modifier = Modifier.size(HudGlyphSize.Action.dp),
         )
         Spacer(Modifier.width(12.dp))
-        Text(label, color = HudColors.TextPrimary, style = HudeFormLabel())
+        Text(label, color = Hud.textPrimary, style = HudeFormLabel())
     }
 }
 
@@ -760,7 +760,7 @@ private fun VehicleGroup(s: TripSummary) {
             value = "${hudNum(s.minTemp, 0)}–${hudNum(s.maxTemp, 0)}",
             unit = "°C",
             // A drive that never saw the coolant bus recedes rather than explains itself (decision 2).
-            ink = if (s.maxTemp <= 0.0) HudColors.TextDim else HudColors.TextPrimary,
+            ink = if (s.maxTemp <= 0.0) Hud.textDim else Hud.textPrimary,
         )
     }
     Spacer(Modifier.height(10.dp))
@@ -774,7 +774,7 @@ private fun LogQualityGroup(s: TripSummary) {
             label = "GNSS FIX",
             value = "${s.fixPct}%",
             // The bar carries what the number cannot: that this is a proportion of the whole drive.
-            ink = if (s.fixPct > 60) HudColors.Green else HudColors.Amber,
+            ink = if (s.fixPct > 60) Hud.success else Hud.warning,
             bar = s.fixPct.toDouble(),
             topRule = false,
         )
@@ -782,7 +782,7 @@ private fun LogQualityGroup(s: TripSummary) {
             label = "GNSS TRACK",
             value = hudNum(s.gnssKm, 2),
             unit = "km",
-            ink = if (s.gnssKm <= 0.0) HudColors.TextDim else HudColors.TextPrimary,
+            ink = if (s.gnssKm <= 0.0) Hud.textDim else Hud.textPrimary,
         )
         // The unit's own cumulative counter, not this drive's distance — hence a figure that can
         // exceed the hero's. The maintainer refused renaming it on 2026-11-24, so the wording stands
@@ -792,7 +792,7 @@ private fun LogQualityGroup(s: TripSummary) {
             label = "LOG GAPS",
             value = s.gaps.toString(),
             unit = if (s.gapSeconds > 0) "${s.gapSeconds} s lost" else "",
-            ink = if (s.gaps == 0) HudColors.Green else HudColors.Amber,
+            ink = if (s.gaps == 0) Hud.success else Hud.warning,
         )
         LedgerRow(label = "SAMPLES", value = s.samples.toString())
     }

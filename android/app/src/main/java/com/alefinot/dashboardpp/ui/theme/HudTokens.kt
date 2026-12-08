@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -242,14 +243,19 @@ object HudBrushes {
      * `background-clip: text`. Applied as a text brush, Compose resolves the
      * offsets against the text layout's own bounds - the same box the CSS paints
      * the gradient into. White holds to 30% the way the CSS stop does.
+     *
+     * A composable getter since the redesign (`APP-UI-REDESIGN-2026-12-08`): the
+     * gradient's two inks come from the active palette, so the light theme paints
+     * the heading in its own ink instead of white-on-white. Every call site is
+     * already inside a composable.
      */
-    val title: Brush by lazy {
-        Brush.linearGradient(
-            0f to HudColors.White,
-            0.3f to HudColors.White,
-            1f to HudColors.Cyan,
+    val title: Brush
+        @Composable @ReadOnlyComposable
+        get() = Brush.linearGradient(
+            0f to Hud.white,
+            0.3f to Hud.white,
+            1f to Hud.accent,
         )
-    }
 }
 
 /**
@@ -274,13 +280,13 @@ object HudBrushes {
 @Composable
 fun Modifier.hudGlass(
     shape: Shape = HudRadius.OverlayShape,
-    fill: Color = HudColors.Panel,
-    borderColor: Color = HudColors.Hairline,
+    fill: Color = Hud.panel,
+    borderColor: Color = Hud.hairline,
     elevation: Dp = 12.dp,
     highlight: Float = 0.05f,
     wash: Brush? = null,
 ): Modifier = this
-    .shadow(elevation, shape, clip = false, ambientColor = HudColors.Shadow, spotColor = HudColors.Shadow)
+    .shadow(elevation, shape, clip = false, ambientColor = Hud.shadow, spotColor = Hud.shadow)
     .clip(shape)
     .background(fill)
     .then(if (wash != null) Modifier.background(wash) else Modifier)
@@ -313,8 +319,8 @@ fun Modifier.hudGlass(
 @Composable
 fun Modifier.hudCard(
     shape: Shape = HudRadius.CardShape,
-    fill: Color = HudColors.CardFill,
-    borderColor: Color = HudColors.CardHairline,
+    fill: Color = Hud.cardFill,
+    borderColor: Color = Hud.cardHairline,
     wash: Brush? = null,
     highlight: Float = 0f,
 ): Modifier = this

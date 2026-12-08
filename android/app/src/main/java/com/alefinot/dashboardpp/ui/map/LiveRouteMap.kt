@@ -1,4 +1,4 @@
-﻿package com.alefinot.dashboardpp.ui.map
+package com.alefinot.dashboardpp.ui.map
 
 import android.content.Context
 import android.os.SystemClock
@@ -26,7 +26,8 @@ import com.alefinot.dashboardpp.trips.AccelRun
 import com.alefinot.dashboardpp.trips.LiveRoute
 import com.alefinot.dashboardpp.trips.TrackPoint
 import com.alefinot.dashboardpp.ui.components.LocalEnterActive
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudPalettes
 import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
 import com.alefinot.dashboardpp.ui.theme.hudCard
 import org.osmdroid.util.GeoPoint
@@ -84,7 +85,7 @@ import kotlin.math.sqrt
  * **A run is drawn where it happened** (2026-11-22). The unit's 0-50 timer reports its state once
  * a second in the very frame that carries the position, so the fixes a launch was made of are
  * already in the phone's hands: every completed run becomes its own line over the drive's cyan, in
- * [HudColors.Yellow] — the section of ground the owner stood on the throttle, at the place it
+ * [Hud.yellow] — the section of ground the owner stood on the throttle, at the place it
  * happened. Tapping that line is what reads the result out, and the finding is this file's job
  * rather than osmdroid's clickable-overlay kind: touches in this slot belong to the platform view,
  * so a page can be told where to paint but never what was touched under a finger. A tap is
@@ -242,7 +243,7 @@ fun LiveRouteMap(
                 Box(
                     Modifier.hudCard().padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
-                    Text("RE-CENTER", color = HudColors.Cyan, style = HudeSectionCaps())
+                    Text("RE-CENTER", color = Hud.accent, style = HudeSectionCaps())
                 }
             }
         }
@@ -1188,7 +1189,7 @@ private class LiveMapHolder(
             if (liveArrow == null) {
                 // Created pointing north; the first fix with six metres behind it aims it.
                 val arrow = MapMarkers.heading(
-                    view, cursor, HudColors.Green.toArgb(), if (showLabels) "LIVE" else "",
+                    view, cursor, HudPalettes.dark.success.toArgb(), if (showLabels) "LIVE" else "",
                 )
                 liveArrow = arrow
                 view.overlayManager.add(arrow.marker)
@@ -1198,7 +1199,7 @@ private class LiveMapHolder(
             liveArrow = null
         }
         syncPauses(view, route.pauses)
-        endMarker = syncDot(view, endMarker, route.endAt, HudColors.Red.toArgb(), "END")
+        endMarker = syncDot(view, endMarker, route.endAt, HudPalettes.dark.danger.toArgb(), "END")
     }
 
     /**
@@ -1218,7 +1219,7 @@ private class LiveMapHolder(
             val created = MapMarkers.labelled(
                 view,
                 GeoPoint(points[i].lat, points[i].lon),
-                HudColors.Amber.toArgb(),
+                HudPalettes.dark.warning.toArgb(),
                 if (showLabels) "PAUSE" else "",
             )
             view.overlayManager.add(created)
@@ -1260,7 +1261,7 @@ private class LiveMapHolder(
         // The piece's first position never moves (LiveTrack's rule), so this dot is
         // placed once when the piece appears and never repositioned.
         val marker = MapMarkers.labelled(
-            view, GeoPoint(first.lat, first.lon), HudColors.Green.toArgb(),
+            view, GeoPoint(first.lat, first.lon), HudPalettes.dark.success.toArgb(),
             if (showLabels) "START" else "",
         )
         starts[index] = marker
@@ -1333,7 +1334,9 @@ private class LiveMapHolder(
         val s = style ?: return
         val density = view.resources.displayMetrics.density
         val route = line.getOutlinePaint()
-        route.color = HudColors.Cyan.toArgb()
+        // Map inks follow the basemap, not the app theme, and osmdroid paints outside any
+        // composable context: the dark palette's slot, pinned until the light-theme sweep.
+        route.color = HudPalettes.dark.accent.toArgb()
         route.strokeWidth = ROUTE_DP * density
         val ink = MapStyles.casing(s)
         val outline = casing.getOutlinePaint()

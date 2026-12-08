@@ -156,7 +156,7 @@ class PhoneViewportTest {
         // The outline is green on the connected card, and the name follows it.
         assertTrue(
             "the card outline no longer turns green for the vehicle the phone is connected to",
-            Regex("connected -> HudColors\\.Green").containsMatchIn(screen),
+            Regex("connected -> Hud\\.success").containsMatchIn(screen),
         )
 
         // EDIT and the status mark are corner icons, not word-buttons in a row.

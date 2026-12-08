@@ -72,9 +72,9 @@ class VehicleTypeDropdownTest {
         assertTrue("the menu viewport is not capped", menu.contains("heightIn(max = HudSelectMenuMaxHeight)"))
         assertTrue("the menu is not scrollable", menu.contains("scrollState = menuScrollState"))
 
-        assertTrue("the menu does not use the HUD sheet", menu.contains("containerColor = HudColors.Sheet"))
+        assertTrue("the menu does not use the HUD sheet", menu.contains("containerColor = Hud.sheet"))
         assertTrue("the menu does not match field corners", menu.contains("shape = HudRadius.FieldShape"))
-        assertTrue("the menu has no HUD active edge", menu.contains("BorderStroke(1.dp, HudColors.HairlineActive)"))
+        assertTrue("the menu has no HUD active edge", menu.contains("BorderStroke(1.dp, Hud.hairlineActive)"))
     }
 
     @Test

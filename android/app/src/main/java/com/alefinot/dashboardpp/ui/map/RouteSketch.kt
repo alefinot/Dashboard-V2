@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.alefinot.dashboardpp.trips.TrackRuns
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 
 /**
@@ -36,9 +36,13 @@ fun RouteSketch(runs: TrackRuns, modifier: Modifier = Modifier) {
     Box(
         modifier
             .clip(HudRadius.CardShape)
-            .background(HudColors.CardInner)
-            .border(1.dp, HudColors.CardHairline, HudRadius.CardShape),
+            .background(Hud.cardInner)
+            .border(1.dp, Hud.cardHairline, HudRadius.CardShape),
     ) {
+        // Read in the composable body: the Canvas draw scope is not a composable context.
+        val accentInk = Hud.accent
+        val startInk = Hud.success
+        val endInk = Hud.danger
         Canvas(Modifier.fillMaxSize()) {
             if (runs.sumOf { it.size } < 2) return@Canvas
             // 7 dp keeps a dot's radius plus its edge inside the tile.
@@ -52,7 +56,7 @@ fun RouteSketch(runs: TrackRuns, modifier: Modifier = Modifier) {
                 run.forEachIndexed { i, p ->
                     if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
                 }
-                drawPath(path, color = HudColors.Cyan, style = stroke)
+                drawPath(path, color = accentInk, style = stroke)
             }
             // The drive's own start and end, not a run's: the first position that exists and the
             // last one, wherever the log happened to stop.
@@ -60,8 +64,8 @@ fun RouteSketch(runs: TrackRuns, modifier: Modifier = Modifier) {
             val last = projected.lastOrNull { it.isNotEmpty() }?.last()
             if (first != null && last != null) {
                 val dot = 2.6.dp.toPx()
-                drawCircle(HudColors.Green, radius = dot, center = first)
-                drawCircle(HudColors.Red, radius = dot, center = last)
+                drawCircle(startInk, radius = dot, center = first)
+                drawCircle(endInk, radius = dot, center = last)
             }
         }
     }

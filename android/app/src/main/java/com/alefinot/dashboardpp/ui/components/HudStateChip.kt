@@ -29,7 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudeBody
@@ -141,19 +141,22 @@ fun HudStateChip(
             // breath spans the whole pill and its ring lands on the hairline.
             .hudCard(
                 shape = HudRadius.PillShape,
-                fill = HudColors.Panel,
+                fill = Hud.panel,
                 borderColor = edge.copy(alpha = borderAlpha),
             )
             .background(edge.copy(alpha = washAlpha), HudRadius.PillShape),
     ) {
         // The hold's countdown, under the word rather than over it: a pill that fills red and
-        // hides what it is filling for is a pill you have to remember. Read inside the draw
-        // lambda, so a frame of the sweep costs no recomposition of the pill or the header.
+        // hides what it is filling for is a pill you have to remember. The progress is read
+        // inside the draw lambda, so a frame of the sweep costs no recomposition of the pill
+        // or the header; the ink is a palette colour, captured once here for the same reason
+        // every Canvas capture exists - the draw scope is not a composable context.
+        val dangerInk = Hud.danger
         Canvas(Modifier.matchParentSize()) {
             val p = hold()
             if (p > 0f) {
                 drawRect(
-                    HudColors.Red.copy(alpha = 0.45f),
+                    dangerInk.copy(alpha = 0.45f),
                     size = Size(
                         width = size.width * p.coerceIn(0f, 1f),
                         height = size.height,

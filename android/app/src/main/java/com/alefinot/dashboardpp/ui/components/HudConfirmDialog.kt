@@ -17,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudeBody
 import com.alefinot.dashboardpp.ui.theme.hudGlass
@@ -74,7 +74,7 @@ fun HudConfirmDialog(
             scaleFrom = 0.98f,
         ) {
             Column(Modifier.hudGlass().padding(22.dp)) {
-                Text(message, color = HudColors.TextPrimary, style = HudeBody())
+                Text(message, color = Hud.textPrimary, style = HudeBody())
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) {

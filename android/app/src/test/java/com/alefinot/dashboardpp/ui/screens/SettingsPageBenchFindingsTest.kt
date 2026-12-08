@@ -324,7 +324,7 @@ class SettingsPageBenchFindingsTest {
         assertTrue(
             "the save slot went back to spelling its pending count onto the bar",
             !Regex("\"SAVE \\$\\{").containsMatchIn(bar) &&
-                Regex("pending > 0 -> HudColors\\.Amber|pending > 0 && ready -> HudColors\\.Amber")
+                Regex("pending > 0 -> Hud\\.warning|pending > 0 && ready -> Hud\\.warning")
                     .containsMatchIn(bar),
         )
 

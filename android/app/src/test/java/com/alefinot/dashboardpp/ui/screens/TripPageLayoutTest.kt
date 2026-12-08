@@ -106,7 +106,7 @@ class TripPageLayoutTest {
     fun `rows are separated by one hairline each and the bar is three dp`() {
         val ledger = ledgerSource()
         assertTrue("1 dp hairline", Regex("ROW_RULE = 1\\.dp").containsMatchIn(ledger))
-        assertTrue(ledger.contains("background(HudColors.Hairline)"))
+        assertTrue(ledger.contains("background(Hud.hairline)"))
         // Outcome of the sign-off: one coverage bar, 3 dp, for the one fact that *is* a proportion.
         assertTrue("3 dp coverage bar", Regex("BAR_HEIGHT = 3\\.dp").containsMatchIn(ledger))
         assertTrue(screenSource().contains("bar = s.fixPct.toDouble()"))
@@ -225,11 +225,14 @@ class TripPageLayoutTest {
         // and the route map keep theirs — this is the plot's paint, and a test is the only thing that
         // keeps the marks from drifting back in on the next "helpful" pass.
         assertFalse("the run ticks are gone", chart.contains("drawRunTicks"))
-        assertFalse("nothing on this card is the map's run yellow", chart.contains("HudColors.Yellow"))
+        assertFalse(
+            "nothing on this card is the map's run yellow",
+            chart.contains("HudColors.Yellow") || chart.contains("Hud.yellow"),
+        )
         assertFalse("and a channel carries no run starts at all", chart.contains("runStarts"))
         // A channel with nothing to plot says so in words; a flat line at zero reads as a measurement.
         assertTrue(chart.contains("This drive logged no"))
-        assertTrue(chart.contains("drawEmptyPlot(left, size.width, bottom)"))
+        assertTrue(chart.contains("drawEmptyPlot(left, size.width, bottom, axisInk)"))
     }
 
     @Test

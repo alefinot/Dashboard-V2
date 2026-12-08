@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudePerfLabel
 import com.alefinot.dashboardpp.ui.theme.HudePerfValue
 import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
@@ -63,11 +63,11 @@ internal fun LedgerGroup(
     content: @Composable () -> Unit,
 ) {
     Column(modifier.fillMaxWidth()) {
-        Text(label, color = HudColors.Cyan, style = HudeSectionCaps())
+        Text(label, color = Hud.accent, style = HudeSectionCaps())
         Spacer(Modifier.height(6.dp))
         Column(
             Modifier.fillMaxWidth()
-                .hudCard(fill = HudColors.CardInner)
+                .hudCard(fill = Hud.cardInner)
                 .padding(horizontal = 12.dp),
         ) { content() }
     }
@@ -91,20 +91,20 @@ internal fun LedgerRow(
     label: String,
     value: String,
     unit: String = "",
-    ink: Color = HudColors.TextPrimary,
+    ink: Color = Hud.textPrimary,
     bar: Double? = null,
     topRule: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (topRule) Box(Modifier.fillMaxWidth().height(ROW_RULE).background(HudColors.Hairline))
+        if (topRule) Box(Modifier.fillMaxWidth().height(ROW_RULE).background(Hud.hairline))
         Row(
             Modifier.fillMaxWidth().padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 label,
-                color = HudColors.TextMuted,
+                color = Hud.textMuted,
                 style = HudeTable(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -120,7 +120,7 @@ internal fun LedgerRow(
             )
             if (unit.isNotEmpty()) {
                 Spacer(Modifier.width(4.dp))
-                Text(unit, color = HudColors.TextDim, style = HudePerfLabel(), maxLines = 1)
+                Text(unit, color = Hud.textDim, style = HudePerfLabel(), maxLines = 1)
             }
         }
         if (bar != null) {
@@ -135,7 +135,7 @@ internal fun LedgerRow(
 private fun CoverageBar(pct: Double, ink: Color) {
     val fraction = (pct / 100.0).coerceIn(0.0, 1.0).toFloat()
     Box(
-        Modifier.fillMaxWidth().height(BAR_HEIGHT).background(HudColors.Track),
+        Modifier.fillMaxWidth().height(BAR_HEIGHT).background(Hud.track),
     ) {
         Box(
             Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(BAR_HEIGHT)

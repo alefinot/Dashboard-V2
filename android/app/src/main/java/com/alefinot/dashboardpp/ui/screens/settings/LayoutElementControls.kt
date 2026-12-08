@@ -37,7 +37,7 @@ import com.alefinot.dashboardpp.ui.components.HudOverlayScrim
 import com.alefinot.dashboardpp.ui.components.HudSlider
 import com.alefinot.dashboardpp.ui.components.HudToggle
 import com.alefinot.dashboardpp.ui.components.hudPressable
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.HudeParamName
 import com.alefinot.dashboardpp.ui.theme.hudCard
@@ -110,7 +110,7 @@ fun LayoutElementList(
         Text(
             "no screen element matches \"$query\"",
             style = HudeCfgNote(),
-            color = HudColors.Cyan,
+            color = Hud.accent,
             modifier = Modifier.padding(4.dp),
         )
     }
@@ -141,7 +141,7 @@ private fun LayoutElementRow(
                 Text(
                     element.label,
                     style = HudeParamName(),
-                    color = HudColors.TextPrimary,
+                    color = Hud.textPrimary,
                 )
                 // Under the name, the numbers the sheet exists to change — so the list
                 // answers "where is the clock right now" without opening anything. While
@@ -151,7 +151,7 @@ private fun LayoutElementRow(
                     "$it row${if (it == 1) "" else "s"} match your search"
                 } ?: LayoutElements.summary(element, state)
                 hint?.let {
-                    Text(it, style = HudeCfgNote(), color = HudColors.TextDim)
+                    Text(it, style = HudeCfgNote(), color = Hud.textDim)
                 }
             }
             LayoutElements.toggleOf(element)?.let { toggle ->
@@ -212,7 +212,7 @@ fun LayoutElementSheet(
                     Text(
                         element.label,
                         style = HudeParamName(),
-                        color = HudColors.Cyan,
+                        color = Hud.accent,
                         modifier = Modifier.weight(1f),
                     )
                     Box(
@@ -222,7 +222,7 @@ fun LayoutElementSheet(
                         Image(
                             HudIcons.Close,
                             contentDescription = "close ${element.label} settings",
-                            colorFilter = ColorFilter.tint(HudColors.TextDim),
+                            colorFilter = ColorFilter.tint(Hud.textDim),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -244,7 +244,7 @@ fun LayoutElementSheet(
                             Text(
                                 section,
                                 style = HudeParamName(),
-                                color = HudColors.TextDim,
+                                color = Hud.textDim,
                                 modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
                             )
                         }
@@ -327,7 +327,7 @@ private fun PositionBlock(
                 Text(
                     name,
                     style = HudeParamName(),
-                    color = HudColors.TextDim,
+                    color = Hud.textDim,
                     modifier = Modifier.width(18.dp),
                 )
                 if (hi - lo >= 1.0) {
@@ -353,7 +353,7 @@ private fun PositionBlock(
                     Text(
                         "off-screen range",
                         style = HudeCfgNote(),
-                        color = HudColors.TextDim,
+                        color = Hud.textDim,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                     )
                 }
@@ -386,7 +386,7 @@ private fun PositionBlock(
             Text(
                 item.label,
                 style = HudeParamName(),
-                color = if (enabled) HudColors.TextPrimary else HudColors.TextDim,
+                color = if (enabled) Hud.textPrimary else Hud.textDim,
                 modifier = Modifier.weight(1f),
             )
             Box(
@@ -399,7 +399,7 @@ private fun PositionBlock(
                     HudIcons.Reset,
                     contentDescription = "reset ${item.label} to its default",
                     colorFilter = ColorFilter.tint(
-                        if (enabled) HudColors.Cyan else HudColors.TextDim,
+                        if (enabled) Hud.accent else Hud.textDim,
                     ),
                     modifier = Modifier.size(18.dp),
                 )
@@ -412,8 +412,8 @@ private fun PositionBlock(
                 it,
                 style = HudeCfgNote(),
                 color = when (view?.status) {
-                    RowStatus.FAILED, RowStatus.RAM_ONLY, RowStatus.MISSING -> HudColors.Amber
-                    else -> HudColors.TextDim
+                    RowStatus.FAILED, RowStatus.RAM_ONLY, RowStatus.MISSING -> Hud.warning
+                    else -> Hud.textDim
                 },
             )
         }

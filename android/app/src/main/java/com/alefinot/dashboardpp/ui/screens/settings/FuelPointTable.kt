@@ -43,7 +43,7 @@ import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.HudInput
 import com.alefinot.dashboardpp.ui.components.HudInputStyle
 import com.alefinot.dashboardpp.ui.components.hudPressable
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudTouch
 import com.alefinot.dashboardpp.ui.theme.HudeButtonLabel
@@ -263,7 +263,7 @@ fun FuelPointTable(
         Text(
             item.label,
             style = HudeParamName(),
-            color = if (enabled) HudColors.TextPrimary else HudColors.TextDim,
+            color = if (enabled) Hud.textPrimary else Hud.textDim,
         )
 
         Row(
@@ -273,17 +273,17 @@ fun FuelPointTable(
             Text(
                 "Live sender",
                 style = HudeCfgNote(),
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 modifier = Modifier.alignByBaseline(),
             )
             Text(
                 liveOhm?.let { "${renderNumber(it, 1)} Ω" } ?: "—",
                 style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold),
                 color = when {
-                    liveOhm == null -> HudColors.TextDim
-                    liveState == 1 -> HudColors.Green
-                    liveState != null -> HudColors.Amber
-                    else -> HudColors.TextPrimary
+                    liveOhm == null -> Hud.textDim
+                    liveState == 1 -> Hud.success
+                    liveState != null -> Hud.warning
+                    else -> Hud.textPrimary
                 },
                 modifier = Modifier.alignByBaseline(),
             )
@@ -293,9 +293,9 @@ fun FuelPointTable(
                 DiagFormat.fuelState(it),
                 style = HudeCfgNote(),
                 color = when (it) {
-                    1 -> HudColors.Green
-                    2, 3 -> HudColors.Amber
-                    else -> HudColors.TextDim
+                    1 -> Hud.success
+                    2, 3 -> Hud.warning
+                    else -> Hud.textDim
                 },
                 modifier = Modifier.padding(top = 1.dp),
             )
@@ -314,7 +314,7 @@ fun FuelPointTable(
                 Modifier
                     .weight(1f)
                     .height(8.dp)
-                    .background(HudColors.CardInner, RoundedCornerShape(4.dp)),
+                    .background(Hud.cardInner, RoundedCornerShape(4.dp)),
             ) {
                 if (bracket != null && liveOhm != null) {
                     val frac = ((bracket.rowA + bracket.fraction) / (points.size - 1)).toFloat()
@@ -322,7 +322,7 @@ fun FuelPointTable(
                         Modifier
                             .fillMaxWidth(frac)
                             .fillMaxHeight()
-                            .background(HudColors.CyanDim, RoundedCornerShape(4.dp)),
+                            .background(Hud.accentDim, RoundedCornerShape(4.dp)),
                     )
                     Box(
                         Modifier
@@ -330,14 +330,14 @@ fun FuelPointTable(
                             .offset(x = maxWidth * frac - 1.dp)
                             .width(2.dp)
                             .fillMaxHeight()
-                            .background(HudColors.Cyan),
+                            .background(Hud.accent),
                     )
                 }
             }
             Text(
                 levelPct?.let { "$it%" } ?: "—",
                 style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                color = if (levelPct != null) HudColors.Cyan else HudColors.TextDim,
+                color = if (levelPct != null) Hud.accent else Hud.textDim,
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(44.dp),
             )
@@ -353,7 +353,7 @@ fun FuelPointTable(
                 else -> "no level in an open circuit"
             },
             style = HudeCfgNote(),
-            color = HudColors.TextDim,
+            color = Hud.textDim,
             modifier = Modifier.padding(top = 3.dp),
         )
 
@@ -375,14 +375,14 @@ fun FuelPointTable(
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
                     .then(
-                        if (index % 2 == 1) Modifier.background(HudColors.CardInner)
+                        if (index % 2 == 1) Modifier.background(Hud.cardInner)
                         else Modifier
                     )
                     .then(
                         if (bracketed) {
                             Modifier.border(
                                 1.dp,
-                                HudColors.HairlineActive,
+                                Hud.hairlineActive,
                                 RoundedCornerShape(6.dp),
                             )
                         } else {
@@ -405,7 +405,7 @@ fun FuelPointTable(
                         else -> Text(
                             "$index",
                             style = HudeCfgNote(),
-                            color = if (bracketed) HudColors.Cyan else HudColors.TextDim,
+                            color = if (bracketed) Hud.accent else Hud.textDim,
                         )
                     }
                 }
@@ -455,7 +455,7 @@ fun FuelPointTable(
                 )
             }
             if (index != points.lastIndex) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(HudColors.Hairline))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Hud.hairline))
             }
         }
 
@@ -464,7 +464,7 @@ fun FuelPointTable(
                 "Point count is ${pointCount} and the unit still has ${points.size} points — " +
                     "it rebuilt the ramp from the empty/full ohms. Re-reading…",
                 style = HudeCfgNote(),
-                color = HudColors.Amber,
+                color = Hud.warning,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -500,7 +500,7 @@ fun FuelPointTable(
             Text(
                 line,
                 style = HudeCfgNote(),
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -529,7 +529,7 @@ private fun TableHeaderRow() {
             Text(
                 "L",
                 style = HudeCfgNote(),
-                color = HudColors.CyanDim,
+                color = Hud.accentDim,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(58.dp),
             )
@@ -537,7 +537,7 @@ private fun TableHeaderRow() {
             Text(
                 "Ω",
                 style = HudeCfgNote(),
-                color = HudColors.CyanDim,
+                color = Hud.accentDim,
                 textAlign = TextAlign.End,
                 // Ends against the Ω figures' right edge: the bare input keeps the field's
                 // 10 dp of inner padding, and the figures inside end there, so the header
@@ -551,11 +551,11 @@ private fun TableHeaderRow() {
                 Text(
                     "READ",
                     style = HudeCfgNote(),
-                    color = HudColors.CyanDim,
+                    color = Hud.accentDim,
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(HudColors.HairlineActive))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hud.hairlineActive))
     }
 }
 
@@ -567,7 +567,7 @@ private fun ColumnRule() {
             .width(1.dp)
             .fillMaxHeight()
             .padding(vertical = 6.dp)
-            .background(HudColors.Hairline),
+            .background(Hud.hairline),
     )
 }
 
@@ -584,7 +584,7 @@ private fun ReadCell(
     available: Boolean,
     onClick: () -> Unit,
 ) {
-    val ink = if (available) HudColors.Cyan else HudColors.TextDim
+    val ink = if (available) Hud.accent else Hud.textDim
     Box(
         Modifier
             .width(64.dp)
@@ -614,10 +614,10 @@ private fun EndChip(word: String) {
     Text(
         word,
         style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
-        color = HudColors.Cyan,
+        color = Hud.accent,
         textAlign = TextAlign.Center,
         modifier = Modifier
-            .background(Color(0x1A00E5FF), RoundedCornerShape(4.dp))
+            .background(Hud.accent.copy(alpha = 0.1f), RoundedCornerShape(4.dp))
             .padding(horizontal = 5.dp, vertical = 2.dp),
     )
 }

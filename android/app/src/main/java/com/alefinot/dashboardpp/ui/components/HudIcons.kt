@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.HudPalettes
 import java.util.Locale
 
 /**
@@ -89,21 +89,21 @@ object HudIcons {
             // Dial, the long way round: `hud_cyan` in the launcher.
             addPath(
                 PathParser().parsePathString(dial).toNodes(),
-                stroke = SolidColor(HudColors.Cyan), strokeLineWidth = 8.5f,
+                stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = 8.5f,
                 strokeLineCap = StrokeCap.Round,
             )
             // The redline that closes it: `hud_red`.
             addPath(
                 PathParser().parsePathString(redline).toNodes(),
-                stroke = SolidColor(HudColors.Red), strokeLineWidth = 8.5f,
+                stroke = SolidColor(HudPalettes.dark.danger), strokeLineWidth = 8.5f,
                 strokeLineCap = StrokeCap.Round,
             )
             // Needle and the hub it pivots on: `hud_amber`.
-            addPath(PathParser().parsePathString(needle).toNodes(), fill = SolidColor(HudColors.Amber))
-            addPath(PathParser().parsePathString(hub).toNodes(), fill = SolidColor(HudColors.Amber))
+            addPath(PathParser().parsePathString(needle).toNodes(), fill = SolidColor(HudPalettes.dark.warning))
+            addPath(PathParser().parsePathString(hub).toNodes(), fill = SolidColor(HudPalettes.dark.warning))
             // The pivot hole. On the launcher it is the background showing through;
             // in the bar it sits on a glass sheet, so it reads as a small dark dot.
-            addPath(PathParser().parsePathString(pivot).toNodes(), fill = SolidColor(HudColors.Bg))
+            addPath(PathParser().parsePathString(pivot).toNodes(), fill = SolidColor(HudPalettes.dark.bg))
         }.build()
     }
 
@@ -128,7 +128,7 @@ object HudIcons {
                     "C13.8,18.9 18.5,13.6 18.5,9.1 C18.5,5.5 15.6,2.6 12,2.6 Z " +
                     "M12,11.9 A2.8,2.8 0 1 1 12,6.3 A2.8,2.8 0 1 1 12,11.9 Z",
             ).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -154,13 +154,13 @@ object HudIcons {
                     "H6.1 A1.7,1.7 0 0 1 4.4,17.9 V6.1 A1.7,1.7 0 0 1 6.1,4.4 Z " +
                     "M7.0,7.0 V17.0 H17.0 V7.0 Z",
             ).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).apply {
             // Pins, top and bottom.
             for (x in listOf(7.6f, 12.0f, 16.4f)) {
                 addPath(
                     PathParser().parsePathString("M$x,2.3 L$x,4.4 M$x,19.6 L$x,21.7").toNodes(),
-                    stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+                    stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
                     strokeLineCap = StrokeCap.Round,
                 )
             }
@@ -168,7 +168,7 @@ object HudIcons {
             for (y in listOf(7.6f, 12.0f, 16.4f)) {
                 addPath(
                     PathParser().parsePathString("M2.3,$y L4.4,$y M19.6,$y L21.7,$y").toNodes(),
-                    stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+                    stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
                     strokeLineCap = StrokeCap.Round,
                 )
             }
@@ -196,7 +196,7 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString(CogOutline).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -277,11 +277,11 @@ object HudIcons {
             PathParser().parsePathString(
                 "M19,11 A8,8 0 1 1 3,11 A8,8 0 1 1 19,11 Z",
             ).toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round,
         ).addPath(
             PathParser().parsePathString("M21,21 L16.65,16.65").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round,
         ).build()
     }
@@ -299,7 +299,7 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString("M9,18 L15,12 L9,6").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = 2f,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = 2f,
             strokeLineCap = StrokeCap.Round,
         ).build()
     }
@@ -323,7 +323,7 @@ object HudIcons {
             name = "HudMore", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
-            PathParser().parsePathString(MoreData).toNodes(), fill = SolidColor(HudColors.Cyan),
+            PathParser().parsePathString(MoreData).toNodes(), fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -354,12 +354,12 @@ object HudIcons {
         ).addPath(
             // The ring, open at the top-left where the arrow points.
             PathParser().parsePathString("M3.51,15 A9,9 0 1 0 5.64,5.64 L1,10").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).addPath(
             // The arrowhead: a corner at the end of that stroke, drawn as two legs.
             PathParser().parsePathString("M1,4 L1,10 L7,10").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).build()
     }
@@ -391,14 +391,14 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString("M12,3.5 L12,12").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).addPath(
             PathParser().parsePathString("M7.5,7.5 L12,12 L16.5,7.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).addPath(
             PathParser().parsePathString("M4.5,19 L19.5,19").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).build()
     }
 
@@ -421,10 +421,10 @@ object HudIcons {
             // Start (15.50,5.94) = -60°, end (8.50,5.94) = -120°, clockwise through right, bottom
             // and left: large-arc 1, sweep 1.
             PathParser().parsePathString("M15.50,5.94 A7,7 0 1 1 8.50,5.94").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).addPath(
             PathParser().parsePathString("M12,2.5 L12,10.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).build()
     }
 
@@ -441,14 +441,14 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString("M4,14.5 L4,21 L20,21 L20,14.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).addPath(
             PathParser().parsePathString("M12,12 L12,3.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).addPath(
             PathParser().parsePathString("M7.5,8 L12,3.5 L16.5,8").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).build()
     }
@@ -460,14 +460,14 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString("M4,14.5 L4,21 L20,21 L20,14.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).addPath(
             PathParser().parsePathString("M12,3.5 L12,12").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).addPath(
             PathParser().parsePathString("M7.5,7.5 L12,12 L16.5,7.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).build()
     }
@@ -485,14 +485,14 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString("M4,6.5 L20,6.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).addPath(
             PathParser().parsePathString("M9.5,6.5 L9.5,3.5 L14.5,3.5 L14.5,6.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).addPath(
             PathParser().parsePathString("M6.5,6.5 L7.4,20.5 L16.6,20.5 L17.5,6.5").toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).build()
     }
@@ -533,7 +533,7 @@ object HudIcons {
             // One path: the building, the door bored into it, and the three slats floating in
             // the bore.
             PathParser().parsePathString(GarageData).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -570,7 +570,7 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString(EditData).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -601,7 +601,7 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString(LinkOnData).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -615,10 +615,10 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString(LinkOffData).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).addPath(
             PathParser().parsePathString(LinkOffBreak).toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round,
         ).build()
     }
@@ -721,11 +721,11 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString(EyeLid).toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).addPath(
             PathParser().parsePathString(EyePupil).toNodes(),
-            fill = SolidColor(HudColors.Cyan),
+            fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -755,7 +755,7 @@ object HudIcons {
         ImageVector.Builder(
             name = "HudPlay", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
-        ).addPath(PathParser().parsePathString(PlayData).toNodes(), fill = SolidColor(HudColors.Cyan))
+        ).addPath(PathParser().parsePathString(PlayData).toNodes(), fill = SolidColor(HudPalettes.dark.accent))
             .build()
     }
 
@@ -770,7 +770,7 @@ object HudIcons {
         ImageVector.Builder(
             name = "HudStop", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
-        ).addPath(PathParser().parsePathString(StopData).toNodes(), fill = SolidColor(HudColors.Cyan))
+        ).addPath(PathParser().parsePathString(StopData).toNodes(), fill = SolidColor(HudPalettes.dark.accent))
             .build()
     }
 
@@ -805,7 +805,7 @@ object HudIcons {
         ImageVector.Builder(
             name = "HudFile", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
-        ).addPath(PathParser().parsePathString(FileData).toNodes(), fill = SolidColor(HudColors.Cyan))
+        ).addPath(PathParser().parsePathString(FileData).toNodes(), fill = SolidColor(HudPalettes.dark.accent))
             .build()
     }
 
@@ -824,7 +824,7 @@ object HudIcons {
         ImageVector.Builder(
             name = "HudCamera", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
-        ).addPath(PathParser().parsePathString(CameraData).toNodes(), fill = SolidColor(HudColors.Cyan))
+        ).addPath(PathParser().parsePathString(CameraData).toNodes(), fill = SolidColor(HudPalettes.dark.accent))
             .build()
     }
 
@@ -860,7 +860,7 @@ object HudIcons {
         ImageVector.Builder(
             name = "HudDroplet", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
-        ).addPath(PathParser().parsePathString(DropletData).toNodes(), fill = SolidColor(HudColors.Cyan))
+        ).addPath(PathParser().parsePathString(DropletData).toNodes(), fill = SolidColor(HudPalettes.dark.accent))
             .build()
     }
 
@@ -932,9 +932,9 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString(SignalArcs).toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W, strokeLineCap = StrokeCap.Round,
         ).addPath(
-            PathParser().parsePathString(SignalDot).toNodes(), fill = SolidColor(HudColors.Cyan),
+            PathParser().parsePathString(SignalDot).toNodes(), fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -954,7 +954,7 @@ object HudIcons {
         ImageVector.Builder(
             name = "HudBolt", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
-        ).addPath(PathParser().parsePathString(BoltData).toNodes(), fill = SolidColor(HudColors.Cyan))
+        ).addPath(PathParser().parsePathString(BoltData).toNodes(), fill = SolidColor(HudPalettes.dark.accent))
             .build()
     }
 
@@ -975,7 +975,7 @@ object HudIcons {
             name = "HudRecord", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
-            PathParser().parsePathString(RecordData).toNodes(), fill = SolidColor(HudColors.Cyan),
+            PathParser().parsePathString(RecordData).toNodes(), fill = SolidColor(HudPalettes.dark.accent),
         ).build()
     }
 
@@ -994,7 +994,7 @@ object HudIcons {
         ImageVector.Builder(
             name = "HudWarn", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
-        ).addPath(PathParser().parsePathString(WarnData).toNodes(), fill = SolidColor(HudColors.Cyan))
+        ).addPath(PathParser().parsePathString(WarnData).toNodes(), fill = SolidColor(HudPalettes.dark.accent))
             .build()
     }
 
@@ -1011,7 +1011,7 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             PathParser().parsePathString(data).toNodes(),
-            stroke = SolidColor(HudColors.Cyan), strokeLineWidth = W,
+            stroke = SolidColor(HudPalettes.dark.accent), strokeLineWidth = W,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         ).build()
 

@@ -36,7 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -65,19 +65,30 @@ fun <T> HudSelectMenu(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     menuModifier: Modifier = Modifier.widthIn(min = 220.dp, max = 280.dp),
-    labelColor: (T) -> Color = { if (isSelected(it)) HudColors.Cyan else HudColors.TextPrimary },
+    /**
+     * Null (the default) picks with the theme: accent for the selected option, primary
+     * ink for the rest. A caller that needs a third state passes its own lambda - the
+     * inks it reads have to be captured in *its* composable body, because the menu calls
+     * this per row from a non-composable context.
+     */
+    labelColor: ((T) -> Color)? = null,
     showsCheck: (T) -> Boolean = { isSelected(it) },
 ) {
+    // Read once here, captured for the per-row lambda: the draw of a row is not a
+    // composable context, so the menu cannot ask [Hud] per option.
+    val selectedInk = Hud.accent
+    val unselectedInk = Hud.textPrimary
+    val colorOf: (T) -> Color = labelColor ?: { if (isSelected(it)) selectedInk else unselectedInk }
     var open by remember { mutableStateOf(false) }
     val menuScrollState = rememberScrollState()
     val density = LocalDensity.current
     val fill by animateColorAsState(
-        if (open) HudColors.FieldFocus else HudColors.Field,
+        if (open) Hud.fieldFocus else Hud.field,
         tween(if (HudMotion.enabled) HudMotion.CONTROL_MS else 0, easing = HudMotion.Ease),
         label = "selectMenuFill",
     )
     val edge by animateColorAsState(
-        if (open) HudColors.Cyan else HudColors.Hairline,
+        if (open) Hud.accent else Hud.hairline,
         tween(if (HudMotion.enabled) HudMotion.CONTROL_MS else 0, easing = HudMotion.Ease),
         label = "selectMenuEdge",
     )
@@ -117,7 +128,7 @@ fun <T> HudSelectMenu(
                 Text(
                     triggerLabel,
                     modifier = Modifier.weight(1f),
-                    color = if (enabled) HudColors.TextPrimary else HudColors.TextDim,
+                    color = if (enabled) Hud.textPrimary else Hud.textDim,
                     style = HudeCfgNote(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -130,7 +141,7 @@ fun <T> HudSelectMenu(
                     HudIcons.Chevron,
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(
-                        if (enabled) HudColors.TextMuted else HudColors.TextDim,
+                        if (enabled) Hud.textMuted else Hud.textDim,
                     ),
                     modifier = Modifier
                         .size(HudGlyphSize.Row.dp)
@@ -144,16 +155,16 @@ fun <T> HudSelectMenu(
             modifier = menuModifier.heightIn(max = HudSelectMenuMaxHeight),
             scrollState = menuScrollState,
             shape = HudRadius.FieldShape,
-            containerColor = HudColors.Sheet,
+            containerColor = Hud.sheet,
             tonalElevation = 0.dp,
             shadowElevation = 12.dp,
-            border = BorderStroke(1.dp, HudColors.HairlineActive),
+            border = BorderStroke(1.dp, Hud.hairlineActive),
         ) {
             items.forEachIndexed { index, option ->
                 HudSelectMenuRow(
                     label = label(option),
                     selected = isSelected(option),
-                    textColor = labelColor(option),
+                    textColor = colorOf(option),
                     showCheck = showsCheck(option),
                     first = index == 0,
                     onClick = {
@@ -180,9 +191,9 @@ private fun HudSelectMenuRow(
     val pressed by interactionSource.collectIsPressedAsState()
     val rowFill by animateColorAsState(
         when {
-            pressed -> HudColors.CardFillHover
-            selected -> HudColors.FieldFocus
-            else -> HudColors.Sheet
+            pressed -> Hud.cardFillHover
+            selected -> Hud.fieldFocus
+            else -> Hud.sheet
         },
         tween(if (HudMotion.enabled) HudMotion.SWITCH_MS else 0, easing = HudMotion.Ease),
         label = "selectMenuRowFill",
@@ -221,7 +232,7 @@ private fun HudSelectMenuRow(
                 Image(
                     HudIcons.Check,
                     contentDescription = "current value",
-                    colorFilter = ColorFilter.tint(HudColors.Cyan),
+                    colorFilter = ColorFilter.tint(Hud.accent),
                     modifier = Modifier.size(HudGlyphSize.Row.dp),
                 )
             }
@@ -232,7 +243,7 @@ private fun HudSelectMenuRow(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(HudColors.Hairline),
+                    .background(Hud.hairline),
             )
         }
     }

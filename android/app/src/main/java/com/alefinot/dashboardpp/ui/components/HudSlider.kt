@@ -25,7 +25,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 
 /**
@@ -37,7 +37,7 @@ import com.alefinot.dashboardpp.ui.theme.HudMotion
  * keeps Material's gesture and semantics (drag, tap-anywhere, keyboard and TalkBack all
  * still work) and replaces what it paints:
  *
- *  - the rail is an 8 dp [HudColors.Field] groove with the page's hairline, the same
+ *  - the rail is an 8 dp [Hud.field] groove with the page's hairline, the same
  *    recessed surface the app draws for a thing that is pressed;
  *  - the travelled part is one flat cyan run - the colour every other fill in the app
  *    uses for "this far" (`.perf-bar`, the fuel bar, the gauge arc);
@@ -74,7 +74,7 @@ fun HudSlider(
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val ink by animateColorAsState(
-        if (enabled) HudColors.Cyan else HudColors.TextDim,
+        if (enabled) Hud.accent else Hud.textDim,
         tween(
             if (HudMotion.enabled) HudMotion.CONTROL_MS else 0,
             easing = HudMotion.Ease,
@@ -134,6 +134,9 @@ private object HudSliderSpec {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HudSliderTrack(state: SliderState, ink: Color) {
+    // Read in the composable body: the Canvas draw scope is not a composable context.
+    val grooveInk = Hud.field
+    val edgeInk = Hud.hairline
     Canvas(Modifier.fillMaxWidth().height(HudSliderSpec.Rail)) {
         val groove = HudSliderSpec.Groove.toPx()
         val corner = CornerRadius(groove / 2f, groove / 2f)
@@ -149,7 +152,7 @@ private fun HudSliderTrack(state: SliderState, ink: Color) {
         }
 
         drawRoundRect(
-            color = HudColors.Field,
+            color = grooveInk,
             topLeft = Offset(inset, top + inset),
             size = Size(size.width - inset * 2f, groove - inset * 2f),
             cornerRadius = corner,
@@ -163,7 +166,7 @@ private fun HudSliderTrack(state: SliderState, ink: Color) {
             )
         }
         drawRoundRect(
-            color = HudColors.Hairline,
+            color = edgeInk,
             topLeft = Offset(inset, top + inset),
             size = Size(size.width - inset * 2f, groove - inset * 2f),
             cornerRadius = corner,
@@ -185,6 +188,6 @@ private fun HudSliderThumb(ink: Color) {
             .size(HudSliderSpec.Thumb)
             .clip(CircleShape)
             .background(ink)
-            .border(HudSliderSpec.Ring, HudColors.Bg, CircleShape),
+            .border(HudSliderSpec.Ring, Hud.bg, CircleShape),
     )
 }

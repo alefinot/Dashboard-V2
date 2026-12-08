@@ -74,7 +74,7 @@ import com.alefinot.dashboardpp.viewmodel.ConnectionUiState
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import com.alefinot.dashboardpp.viewmodel.TripRow
 import com.alefinot.dashboardpp.viewmodel.TripsViewModel
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.hudGlass
@@ -457,7 +457,7 @@ fun AppShell(
     // so a swipe recomposes the sheet and nothing else.
     val bounds = remember { mutableStateMapOf<AppTab, Rect>() }
 
-    Box(Modifier.fillMaxSize().background(HudColors.Bg)) {
+    Box(Modifier.fillMaxSize().background(Hud.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(
                 Modifier
@@ -577,13 +577,13 @@ fun AppShell(
                                     unit == null && schema == null -> Text(
                                         "reading the settings schema from the app…",
                                         style = HudeFormLabel(),
-                                        color = HudColors.TextDim,
+                                        color = Hud.textDim,
                                         modifier = Modifier.padding(16.dp),
                                     )
                                     unit == null -> Text(
                                         "Settings schema missing from the app package.",
                                         style = HudeFormLabel(),
-                                        color = HudColors.Amber,
+                                        color = Hud.warning,
                                         modifier = Modifier.padding(16.dp),
                                     )
                                     else -> DashboardSettingsScreen(
@@ -615,7 +615,7 @@ fun AppShell(
             // One hairline above the bar, the way the page separates its header from
             // the content (`header::after` is a 2px cyan fade). It used to sit under
             // the strip at the top; the bar moved the separation to the bottom.
-            Box(Modifier.fillMaxWidth().height(1.dp).background(HudColors.Hairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hud.hairline))
             BottomBar(
                 selected = page,
                 pager = pager,
@@ -702,7 +702,7 @@ private fun NativePage(active: Boolean, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(HudColors.Bg)
+            .background(Hud.bg)
             // A page that is not on screen does not paint. With every page kept
             // composed, the frame pass would otherwise replay four pages of draw
             // commands for every frame the shell draws: the RECORDING breath on the
@@ -776,7 +776,7 @@ private fun PillSheet(
                 // `.conn-pill.active`: the glass sheet with the cyan hairline.
                 .hudGlass(
                     shape = HudRadius.CardShape,
-                    borderColor = HudColors.CyanDim,
+                    borderColor = Hud.accentDim,
                     elevation = 8.dp,
                     highlight = 0.05f,
                 ),
@@ -887,9 +887,9 @@ private fun BarGlyph(
     onClick: () -> Unit,
 ) {
     val ink = when {
-        dim -> HudColors.TextDim
-        selected -> HudColors.Cyan
-        else -> HudColors.TextMuted
+        dim -> Hud.textDim
+        selected -> Hud.accent
+        else -> Hud.textMuted
     }
     HudGlyphAction(
         glyph = icon,

@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.HudPalettes
 import com.alefinot.dashboardpp.trips.AccelRun
 import org.osmdroid.config.Configuration
 import org.osmdroid.util.BoundingBox
@@ -427,10 +427,14 @@ private class MapHolder {
         runOverlay.sync(view, runs, manager.size, style)
 
         if (trackBounds.size >= 2) {
-            manager.add(labelledMarker(view, trackBounds.first(), HudColors.Green.toArgb(), "START"))
-            manager.add(labelledMarker(view, trackBounds.last(), HudColors.Red.toArgb(), "END"))
+            // Map inks are the dark palette's slots pinned for now: osmdroid paints these
+            // outside any composable context, and the map's inks follow the *basemap*,
+            // not the app theme (see MapStyles). Theme-awareness lands with the
+            // light-theme sweep.
+            manager.add(labelledMarker(view, trackBounds.first(), HudPalettes.dark.success.toArgb(), "START"))
+            manager.add(labelledMarker(view, trackBounds.last(), HudPalettes.dark.danger.toArgb(), "END"))
         } else {
-            manager.add(labelledMarker(view, trackBounds.first(), HudColors.Cyan.toArgb(), "POSITION"))
+            manager.add(labelledMarker(view, trackBounds.first(), HudPalettes.dark.accent.toArgb(), "POSITION"))
         }
         // Overlay swaps do not invalidate the view by themselves; without this
         // a re-fitted track waits for the next pan to appear.
@@ -452,7 +456,9 @@ private class MapHolder {
         val ink = MapStyles.casing(s)
         for (i in linePool.indices) {
             val route = linePool[i].getOutlinePaint()
-            route.color = HudColors.Cyan.toArgb()
+            // Pinned to the dark palette: osmdroid paints outside a composable context,
+            // and the route ink follows the basemap, not the app theme (see MapStyles).
+            route.color = HudPalettes.dark.accent.toArgb()
             route.strokeWidth = 5f * density
             route.strokeCap = Paint.Cap.ROUND
             route.strokeJoin = Paint.Join.ROUND

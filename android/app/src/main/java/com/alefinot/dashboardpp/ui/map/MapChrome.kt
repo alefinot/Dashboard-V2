@@ -13,7 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
+import com.alefinot.dashboardpp.ui.theme.HudPalettes
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.hudCard
 import androidx.compose.ui.graphics.toArgb
@@ -68,11 +69,15 @@ internal class MapGroundOverlay(
         color = Color.argb((mapStyle.scrim * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
     }
 
-    /** The ground under the grid, for the style that fetches no tiles. */
-    private val groundPaint = Paint().apply { color = HudColors.Track.toArgb() }
+    /**
+     * The ground under the grid, for the style that fetches no tiles. A class property is
+     * not a composable context, so the ink is the dark palette's slot pinned for now —
+     * the map's inks become theme-aware with the light-theme sweep (see the plan).
+     */
+    private val groundPaint = Paint().apply { color = HudPalettes.dark.track.toArgb() }
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = HudColors.Hairline.toArgb()
+        color = HudPalettes.dark.hairline.toArgb()
         style = Paint.Style.STROKE
         strokeWidth = 1f
     }
@@ -298,7 +303,7 @@ fun MapCredit(style: MapStyle, modifier: Modifier = Modifier) {
     Box(modifier.hudCard()) {
         Text(
             style.credit,
-            color = HudColors.TextMuted,
+            color = Hud.textMuted,
             style = HudeCfgNote(),
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )

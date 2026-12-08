@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.alefinot.dashboardpp.ui.components.HudToggle
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.screens.settings.ConfigStore.SettingsState
 
@@ -97,8 +97,8 @@ fun LayoutCanvas(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .background(Color(0x0AFFFFFF), RoundedCornerShape(6.dp))
-                .border(1.dp, HudColors.TextDim.copy(alpha = 0.35f), RoundedCornerShape(6.dp)),
+                .background(Hud.white.copy(alpha = 0.04f), RoundedCornerShape(6.dp))
+                .border(1.dp, Hud.textDim.copy(alpha = 0.35f), RoundedCornerShape(6.dp)),
         )
 
         // Relative elements first, then the centre handle on top: the knob has
@@ -232,7 +232,7 @@ private fun CanvasElementBox(
     val hidden = LayoutElements.hiddenNow(element, state) == true
     val shape = RoundedCornerShape(4.dp)
     // Off reads as a ghosted outline: same box, dimmer line, no fill glow.
-    val lineColor = if (hidden) HudColors.TextDim.copy(alpha = 0.4f) else HudColors.Cyan.copy(alpha = 0.8f)
+    val lineColor = if (hidden) Hud.textDim.copy(alpha = 0.4f) else Hud.accent.copy(alpha = 0.8f)
 
     // The anchor in canvas *dp*: `previewX`/`previewY` are device px and `scale`
     // is canvas dp per device px, so the product is dp. The box's own corner is
@@ -253,7 +253,7 @@ private fun CanvasElementBox(
             .size(widthDp, heightDp)
             .offset { IntOffset(leftDp.roundToPx(), topDp.roundToPx()) }
             .background(
-                if (hidden) Color(0x08FFFFFF) else HudColors.Cyan.copy(alpha = 0.08f),
+                if (hidden) Hud.white.copy(alpha = 0.03f) else Hud.accent.copy(alpha = 0.08f),
                 shape,
             )
             .border(1.dp, lineColor, shape)
@@ -280,7 +280,7 @@ private fun CanvasElementBox(
         Text(
             if (isCenter) "+" else element.label,
             style = HudeCfgNote(),
-            color = if (hidden) HudColors.TextDim.copy(alpha = 0.5f) else HudColors.TextPrimary,
+            color = if (hidden) Hud.textDim.copy(alpha = 0.5f) else Hud.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

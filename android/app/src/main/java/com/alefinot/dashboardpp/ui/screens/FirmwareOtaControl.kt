@@ -47,7 +47,7 @@ import com.alefinot.dashboardpp.update.fileError
 import com.alefinot.dashboardpp.update.listError
 import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.HudSelectMenu
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import java.util.Locale
 
@@ -289,14 +289,14 @@ internal fun FirmwareUpdateControl(
             is ReleaseList.Failed -> Text(
                 listError(l.code),
                 style = HudeCfgNote(),
-                color = HudColors.Amber,
+                color = Hud.warning,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
             is ReleaseList.Ready -> if (l.releases.isEmpty()) {
                 Text(
                     "the repository has no released firmware yet.",
                     style = HudeCfgNote(),
-                    color = HudColors.TextDim,
+                    color = Hud.textDim,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )
             }
@@ -308,7 +308,7 @@ internal fun FirmwareUpdateControl(
             Text(
                 if (upToDate) "${release.title} - Up to date" else releaseLine(release),
                 style = HudeCfgNote(),
-                color = if (upToDate) HudColors.Green else HudColors.TextDim,
+                color = if (upToDate) Hud.success else Hud.textDim,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
         }
@@ -347,8 +347,8 @@ internal fun FirmwareUpdateControl(
                             if (staged) " - it replaces the file the other bar holds" else ""
                     else -> "pick a released version above first"
                 },
-                ink = if (fetching != null) HudColors.Amber
-                else if (pickRel != null && !busy) HudColors.Cyan else HudColors.TextDim,
+                ink = if (fetching != null) Hud.warning
+                else if (pickRel != null && !busy) Hud.accent else Hud.textDim,
                 enabled = pickRel != null && !busy,
                 progress = fetchFrac,
                 onClick = {
@@ -364,7 +364,7 @@ internal fun FirmwareUpdateControl(
                 "downloading ${fetching.release.title} · ${mb(fetching.got)} of " +
                     "${mb(fetching.release.size)}",
                 style = HudeCfgNote(),
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
         }
@@ -373,7 +373,7 @@ internal fun FirmwareUpdateControl(
             is FirmwareFileState.Failed -> Text(
                 fileError(f.code),
                 style = HudeCfgNote(),
-                color = HudColors.Red,
+                color = Hud.danger,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
             else -> Unit
@@ -400,7 +400,7 @@ internal fun FirmwareUpdateControl(
                 label = "choose file",
                 description = "use a firmware file this phone already holds" +
                     if (staged) " - it replaces the file the card is holding" else "",
-                ink = if (busy) HudColors.TextDim else HudColors.Cyan,
+                ink = if (busy) Hud.textDim else Hud.accent,
                 enabled = !busy,
                 onClick = {
                     armed = false
@@ -420,7 +420,7 @@ internal fun FirmwareUpdateControl(
                 Text(
                     "phone battery management can stop an install that goes to the background.",
                     style = HudeCfgNote(),
-                    color = HudColors.Amber,
+                    color = Hud.warning,
                     modifier = Modifier.weight(1f),
                 )
                 UpdateBeginAction(
@@ -435,7 +435,7 @@ internal fun FirmwareUpdateControl(
             Text(
                 needsLink + ".",
                 style = HudeCfgNote(),
-                color = HudColors.Amber,
+                color = Hud.warning,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
@@ -444,16 +444,16 @@ internal fun FirmwareUpdateControl(
             Text(
                 summaryLine(view),
                 style = HudeCfgNote(),
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
             Text(
                 "the unit is running " + (unitRunning.ifEmpty { "a version it has not reported" }),
                 style = HudeCfgNote(),
                 color = if (unitRunning.isNotEmpty() && view.image?.versionTag == unitRunning) {
-                    HudColors.Amber
+                    Hud.warning
                 } else {
-                    HudColors.TextDim
+                    Hud.textDim
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -467,7 +467,7 @@ internal fun FirmwareUpdateControl(
             Text(
                 progressLine(view),
                 style = HudeCfgNote(),
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
         }
@@ -481,7 +481,7 @@ internal fun FirmwareUpdateControl(
             Text(
                 "the phone is being kept awake for the install - do not close the app until the unit restarts.",
                 style = HudeCfgNote(),
-                color = HudColors.Amber,
+                color = Hud.warning,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
         }
@@ -492,19 +492,19 @@ internal fun FirmwareUpdateControl(
             error != null -> Text(
                 OtaErrors.explain(error),
                 style = HudeCfgNote(),
-                color = if (OtaErrors.needsAction(error)) HudColors.Red else HudColors.Amber,
+                color = if (OtaErrors.needsAction(error)) Hud.danger else Hud.warning,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
             note != null -> Text(
                 note,
                 style = HudeCfgNote(),
-                color = if (view.stage == OtaStage.Installed) HudColors.Green else HudColors.Amber,
+                color = if (view.stage == OtaStage.Installed) Hud.success else Hud.warning,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
             armed -> Text(
                 "press INSTALL again to flash anyway",
                 style = HudeCfgNote(),
-                color = HudColors.Amber,
+                color = Hud.warning,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
@@ -531,6 +531,7 @@ private class HeldDoorUi(
     val wash: Color?,
 )
 
+@Composable
 private fun heldDoorUi(
     view: OtaView,
     armed: Boolean,
@@ -541,7 +542,7 @@ private fun heldDoorUi(
     OtaStage.Reading -> HeldDoorUi(
         label = { "reading the file" },
         description = "the phone is reading the file - nothing has reached the unit yet",
-        ink = HudColors.Amber,
+        ink = Hud.warning,
         enabled = false,
         progress = null,
         glyph = HudIcons.ImportFile,
@@ -550,7 +551,7 @@ private fun heldDoorUi(
     OtaStage.Handshaking -> HeldDoorUi(
         label = { "opening the unit's slot" },
         description = "the unit is opening its spare flash slot; hold the bar down to stop",
-        ink = HudColors.Amber,
+        ink = Hud.warning,
         enabled = true,
         progress = null,
         glyph = HudIcons.Stop,
@@ -559,7 +560,7 @@ private fun heldDoorUi(
     OtaStage.Sending -> HeldDoorUi(
         label = { "sending ${view.percent()}% · ${rateText(view)}" },
         description = "the image is on its way to the unit; hold the bar down to stop",
-        ink = HudColors.Amber,
+        ink = Hud.warning,
         enabled = true,
         progress = view.fraction(),
         glyph = HudIcons.Stop,
@@ -568,7 +569,7 @@ private fun heldDoorUi(
     OtaStage.Verifying -> HeldDoorUi(
         label = { "the unit is checking the image" },
         description = "the unit is counting the bytes and checking its own gates; hold to stop",
-        ink = HudColors.Amber,
+        ink = Hud.warning,
         enabled = true,
         progress = view.fraction(),
         glyph = HudIcons.Stop,
@@ -577,7 +578,7 @@ private fun heldDoorUi(
     OtaStage.Paused -> HeldDoorUi(
         label = { if (linked) "resume ${view.percent()}%" else "paused · needs the link" },
         description = "continue the install from the offset the unit confirmed",
-        ink = HudColors.Amber,
+        ink = Hud.warning,
         enabled = true,
         progress = view.fraction(),
         glyph = HudIcons.Play,
@@ -586,16 +587,16 @@ private fun heldDoorUi(
     OtaStage.Installed -> HeldDoorUi(
         label = { "installed · tap to clear" },
         description = "the unit restarted into the new image; tap to put this card back to waiting",
-        ink = HudColors.Green,
+        ink = Hud.success,
         enabled = true,
         progress = 1f,
         glyph = HudIcons.Check,
-        wash = HudColors.Green.copy(alpha = 0.12f),
+        wash = Hud.success.copy(alpha = 0.12f),
     )
     OtaStage.Failed -> if (canStart) HeldDoorUi(
         label = { "retry the flash" },
         description = "the last attempt died in the air, not in the file - press again to send it again",
-        ink = HudColors.Amber,
+        ink = Hud.warning,
         enabled = true,
         progress = view.fraction(),
         glyph = HudIcons.Play,
@@ -603,7 +604,7 @@ private fun heldDoorUi(
     ) else HeldDoorUi(
         label = { if (view.error == "cancelled") "stopped · tap to clear" else "failed · tap to clear" },
         description = "tap to put this card back to waiting; the unit is unchanged",
-        ink = if (view.error == "cancelled") HudColors.Amber else HudColors.Red,
+        ink = if (view.error == "cancelled") Hud.warning else Hud.danger,
         enabled = true,
         progress = null,
         glyph = HudIcons.Close,
@@ -612,21 +613,21 @@ private fun heldDoorUi(
     else -> if (armed) HeldDoorUi(
         label = { "confirm flash" },
         description = "the card could not prove this file is right for this unit - press again to flash it anyway",
-        ink = HudColors.Amber,
+        ink = Hud.warning,
         enabled = true,
         progress = null,
         glyph = HudIcons.Play,
-        wash = HudColors.Amber.copy(alpha = 0.14f),
+        wash = Hud.warning.copy(alpha = 0.14f),
     ) else HeldDoorUi(
         label = { title -> "install $title" },
         description = "flash ${heldTitle?.plus(" into") ?: "this file into"} the unit's spare flash slot" +
             " - a failed install leaves the running firmware untouched" +
             if (!linked) " · INSTALL needs the Bluetooth link" else "",
-        ink = HudColors.Green,
+        ink = Hud.success,
         enabled = true,
         progress = null,
         glyph = HudIcons.Play,
-        wash = HudColors.Green.copy(alpha = 0.12f),
+        wash = Hud.success.copy(alpha = 0.12f),
     )
 }
 
@@ -647,6 +648,11 @@ private fun VersionMenu(
     modifier: Modifier = Modifier,
     onPick: (FirmwareRelease) -> Unit,
 ) {
+    // The three inks, read once here: the menu calls `labelColor` per row from a
+    // non-composable context, so the lambda can only close over captured values.
+    val onUnitInk = Hud.warning
+    val chosenInk = Hud.accent
+    val baseInk = Hud.textPrimary
     HudSelectMenu(
         triggerLabel = chosen?.title ?: placeholder,
         items = releases,
@@ -660,9 +666,9 @@ private fun VersionMenu(
         menuModifier = Modifier.widthIn(min = 240.dp, max = 320.dp),
         labelColor = { release ->
             when {
-                release.version == unitVersion -> HudColors.Amber
-                release == chosen -> HudColors.Cyan
-                else -> HudColors.TextPrimary
+                release.version == unitVersion -> onUnitInk
+                release == chosen -> chosenInk
+                else -> baseInk
             }
         },
         showsCheck = { release -> release == chosen },

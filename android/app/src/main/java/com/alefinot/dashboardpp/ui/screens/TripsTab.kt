@@ -63,7 +63,7 @@ import com.alefinot.dashboardpp.ui.components.rememberHoldToAct
 import com.alefinot.dashboardpp.ui.map.LiveRouteMap
 import com.alefinot.dashboardpp.ui.map.RouteSketch
 import com.alefinot.dashboardpp.trips.TripRuntimeState
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
@@ -171,7 +171,7 @@ fun TripsTab(
                 Text(
                     "+ ${StorageCopy.drives(strays.count)} from " +
                         "another folder: ${strays.path}",
-                    color = HudColors.TextDim,
+                    color = Hud.textDim,
                     style = HudeCfgNote(),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
@@ -189,7 +189,7 @@ fun TripsTab(
         }
 
         if (message != null) {
-            Text(message.orEmpty(), color = HudColors.Amber, style = HudeCfgHelp())
+            Text(message.orEmpty(), color = Hud.warning, style = HudeCfgHelp())
             Spacer(Modifier.height(8.dp))
         }
 
@@ -256,17 +256,17 @@ private fun TripFilterChips(options: List<TripFilterOption>, current: String, on
             // brightens on the page's control clock, so the row tells the story of the
             // tap instead of swapping two palettes.
             val fill by animateColorAsState(
-                if (on) HudColors.Cyan.copy(alpha = 0.12f) else HudColors.CardFill,
+                if (on) Hud.accent.copy(alpha = 0.12f) else Hud.cardFill,
                 tween(if (HudMotion.enabled) HudMotion.CONTROL_MS else 0, easing = HudMotion.Ease),
                 label = "tripChipFill",
             )
             val edge by animateColorAsState(
-                if (on) HudColors.CyanDim else HudColors.CardHairline,
+                if (on) Hud.accentDim else Hud.cardHairline,
                 tween(if (HudMotion.enabled) HudMotion.CONTROL_MS else 0, easing = HudMotion.Ease),
                 label = "tripChipEdge",
             )
             val ink by animateColorAsState(
-                if (on) HudColors.Cyan else HudColors.TextMuted,
+                if (on) Hud.accent else Hud.textMuted,
                 tween(if (HudMotion.enabled) HudMotion.CONTROL_MS else 0, easing = HudMotion.Ease),
                 label = "tripChipInk",
             )
@@ -412,30 +412,33 @@ private fun RecordingCard(
     val stopped = control == RecordingControlState.START ||
         control == RecordingControlState.UNAVAILABLE
     val ink = when {
-        state.paused -> HudColors.Amber
-        state.recording -> HudColors.Green
-        control == RecordingControlState.WAITING -> HudColors.Cyan
-        else -> HudColors.TextDim
+        state.paused -> Hud.warning
+        state.recording -> Hud.success
+        control == RecordingControlState.WAITING -> Hud.accent
+        else -> Hud.textDim
     }
-    val edge = if (stopped) HudColors.Red else ink
+    val edge = if (stopped) Hud.danger else ink
     val borderAlpha = if (stopped) 0.55f else 0.3f
     val washAlpha = if (stopped) 0.12f else 0.08f
     Box(
         Modifier.fillMaxWidth()
             // `#msg`: 8px corners, the status strip's own fill under the state's wash,
             // its ink as the hairline at 30%. No shadow.
-            .hudCard(fill = HudColors.Msg, borderColor = edge.copy(alpha = borderAlpha))
+            .hudCard(fill = Hud.msg, borderColor = edge.copy(alpha = borderAlpha))
             .background(edge.copy(alpha = washAlpha), HudRadius.CardShape)
             .then(hold.modifier),
     ) {
         // The stop countdown, under the row's own content: the card is what fills, and
-        // the figures it fills over stay readable while it does. Read inside the draw
-        // lambda, so a frame of the sweep costs no recomposition of the map beside it.
+        // the figures it fills over stay readable while it does. The progress is read inside
+        // the draw lambda, so a frame of the sweep costs no recomposition of the map beside
+        // it; the ink is a palette colour, captured here because the draw scope is not a
+        // composable context.
+        val dangerInk = Hud.danger
         Canvas(Modifier.matchParentSize()) {
             val p = hold.progress()
             if (p > 0f) {
                 drawRect(
-                    HudColors.Red.copy(alpha = 0.40f),
+                    dangerInk.copy(alpha = 0.40f),
                     size = Size(size.width * p.coerceIn(0f, 1f), size.height),
                 )
             }
@@ -490,7 +493,7 @@ private fun RecordingCard(
                         Spacer(Modifier.width(10.dp))
                         Text(
                             summary?.let { formatDuration(it.durationMs) } ?: "0:00:00",
-                            color = HudColors.TextPrimary,
+                            color = Hud.textPrimary,
                             style = HudePerfValue(),
                         )
                     }
@@ -498,24 +501,24 @@ private fun RecordingCard(
                 Spacer(Modifier.height(6.dp))
                 when {
                     control == RecordingControlState.UNAVAILABLE ->
-                        Text(actions.blocked, color = HudColors.TextDim, style = HudeCfgNote())
+                        Text(actions.blocked, color = Hud.textDim, style = HudeCfgNote())
                     control == RecordingControlState.START ->
-                        Text("Tap to start a drive.", color = HudColors.TextDim, style = HudeCfgNote())
+                        Text("Tap to start a drive.", color = Hud.textDim, style = HudeCfgNote())
                     control == RecordingControlState.WAITING ->
                         Text(
                             "Waiting for Dashboard++'s first sample.",
-                            color = HudColors.TextDim,
+                            color = Hud.textDim,
                             style = HudeCfgNote(),
                         )
                     else -> TripFlowLine(state)
                 }
                 if (emptyNote != null) {
                     Spacer(Modifier.height(6.dp))
-                    Text(emptyNote, color = HudColors.TextPrimary, style = HudeBody())
+                    Text(emptyNote, color = Hud.textPrimary, style = HudeBody())
                 }
                 if (emptyHint != null) {
                     Spacer(Modifier.height(4.dp))
-                    Text(emptyHint, color = HudColors.TextDim, style = HudeCfgNote())
+                    Text(emptyHint, color = Hud.textDim, style = HudeCfgNote())
                 }
             }
         }
@@ -545,7 +548,7 @@ private fun TripFlowLine(state: TripRuntimeState) {
             append(hudNum(litres, 2))
             append(" L")
         },
-        color = HudColors.TextMuted,
+        color = Hud.textMuted,
         style = HudeCfgHelp(),
     )
 }
@@ -568,7 +571,7 @@ private fun TripCard(row: TripRow, onOpen: (TripRow) -> Unit, reveal: Float = 1f
                     // A trip row is tabular data, so it takes the page's `table` rule:
                     // 12px monospace, 0.5px tracking.
                     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(row.startMs)),
-                    color = HudColors.TextPrimary,
+                    color = Hud.textPrimary,
                     style = HudeTable(),
                 )
                 Spacer(Modifier.weight(1f))
@@ -598,7 +601,7 @@ private fun TripCard(row: TripRow, onOpen: (TripRow) -> Unit, reveal: Float = 1f
                     } else {
                         Text(
                             "${fmtOrDash(s.distanceKm, 2)} km · ${formatDuration(s.durationMs)}",
-                            color = HudColors.Cyan,
+                            color = Hud.accent,
                             style = HudeTable(),
                         )
                         Spacer(Modifier.height(4.dp))
@@ -611,7 +614,7 @@ private fun TripCard(row: TripRow, onOpen: (TripRow) -> Unit, reveal: Float = 1f
                                     append(" · ").append(s.gaps).append(" gaps")
                                 }
                             },
-                            color = HudColors.TextMuted,
+                            color = Hud.textMuted,
                             style = HudeCfgHelp(),
                         )
                     }
@@ -637,14 +640,14 @@ private fun VehicleBadge(row: TripRow) {
         Modifier
             .hudCard(
                 shape = HudRadius.FieldShape,
-                fill = if (unknown) HudColors.Msg else HudColors.Cyan.copy(alpha = 0.08f),
-                borderColor = if (unknown) HudColors.Amber.copy(alpha = 0.3f) else HudColors.CyanDim,
+                fill = if (unknown) Hud.msg else Hud.accent.copy(alpha = 0.08f),
+                borderColor = if (unknown) Hud.warning.copy(alpha = 0.3f) else Hud.accentDim,
             )
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             label,
-            color = if (unknown) HudColors.Amber else HudColors.Cyan,
+            color = if (unknown) Hud.warning else Hud.accent,
             style = HudeSectionCaps(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

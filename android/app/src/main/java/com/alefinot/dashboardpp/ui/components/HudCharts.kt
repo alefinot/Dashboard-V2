@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudeMetric
 import com.alefinot.dashboardpp.ui.theme.HudeMetricUnit
 import com.alefinot.dashboardpp.ui.theme.HudePerfValue
@@ -47,12 +47,12 @@ fun StatCell(
     label: String,
     value: String,
     unit: String = "",
-    accent: Color = HudColors.Cyan,
+    accent: Color = Hud.accent,
     dim: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier.hudCard(fill = HudColors.CardInner).padding(12.dp),
+        modifier.hudCard(fill = Hud.cardInner).padding(12.dp),
     ) {
         Column {
             // The accent drives state, not decoration: a faulted or stale reading
@@ -61,13 +61,13 @@ fun StatCell(
             Text(label, color = accent, style = HudeSectionTitle(0.2f / 13f))
             Text(
                 value,
-                color = if (dim) HudColors.TextDim else HudColors.TextPrimary,
+                color = if (dim) Hud.textDim else Hud.textPrimary,
                 style = HudePerfValue(),
             )
             if (unit.isNotEmpty()) {
                 Text(
                     unit,
-                    color = HudColors.TextMuted,
+                    color = Hud.textMuted,
                     style = HudeFormLabel(),
                 )
             }
@@ -89,14 +89,17 @@ fun StatCell(
 fun Sparkline(
     values: List<Double>,
     modifier: Modifier = Modifier,
-    line: Color = HudColors.Cyan,
+    line: Color = Hud.accent,
     fill: Color? = null,
     strokeWidth: Float = 2f,
     zeroBaseline: Boolean = true,
     domain: ClosedFloatingPointRange<Double>? = null,
     mark: Double? = null,
-    markColor: Color = HudColors.Red,
+    markColor: Color = Hud.danger,
 ) {
+    // The Canvas draw scope is not a composable context, so the inks the painter needs
+    // are read here and captured - the same rule every Canvas below follows.
+    val baselineInk = Hud.accentDim
     Canvas(modifier.fillMaxWidth()) {
         if (values.size < 2) return@Canvas
         val scale = sparkScale(values, domain)
@@ -111,7 +114,7 @@ fun Sparkline(
 
         if (zeroBaseline) {
             drawLine(
-                color = HudColors.CyanDim.copy(alpha = 0.35f),
+                color = baselineInk.copy(alpha = 0.35f),
                 start = Offset(0f, h - 1f),
                 end = Offset(w, h - 1f),
                 strokeWidth = 1f,
@@ -195,7 +198,7 @@ fun HudGauge(
     fullScale: Double,
     unit: String,
     modifier: Modifier = Modifier,
-    accent: Color = HudColors.Cyan,
+    accent: Color = Hud.accent,
     note: String? = null,
 ) {
     val clamped = max(0.0, min(value, fullScale))
@@ -216,6 +219,9 @@ fun HudGauge(
         flowSpec(),
         label = "gaugeFigure",
     )
+    // Read in the composable body, captured for the draw scope below.
+    val tickInk = Hud.textDim
+    val sweepInk = Hud.accent.copy(alpha = 0.15f)   // rgba(0,229,255,.15) - the unfilled sweep
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = size.minDimension * 0.09f
@@ -224,7 +230,7 @@ fun HudGauge(
             val start = 135f
             val sweep = 270f
             drawArc(
-                color = Color(0x2600E5FF),        // rgba(0,229,255,.15) - the unfilled sweep
+                color = sweepInk,
                 startAngle = start,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -244,7 +250,7 @@ fun HudGauge(
             // Tick at the sweep ends, so an empty gauge still reads as a gauge.
             val tick = PathEffect.dashPathEffect(floatArrayOf(stroke * 0.4f, stroke))
             drawArc(
-                color = HudColors.TextDim.copy(alpha = 0.5f),
+                color = tickInk.copy(alpha = 0.5f),
                 startAngle = start,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -271,9 +277,9 @@ fun HudGauge(
                 color = accent,
                 style = HudeMetric(),
             )
-            Text(unit, color = HudColors.TextMuted, style = HudeMetricUnit())
+            Text(unit, color = Hud.textMuted, style = HudeMetricUnit())
             if (note != null) {
-                Text(note, color = HudColors.TextDim, style = HudeMetricUnit())
+                Text(note, color = Hud.textDim, style = HudeMetricUnit())
             }
         }
     }

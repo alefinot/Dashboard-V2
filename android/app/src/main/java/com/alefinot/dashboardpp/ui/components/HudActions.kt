@@ -34,7 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudSpace
@@ -95,7 +95,7 @@ fun HudGlyphAction(
     modifier: Modifier = Modifier,
     size: HudGlyphSize = HudGlyphSize.Action,
     box: Dp = HudTouch.Min,
-    ink: Color = HudColors.Cyan,
+    ink: Color = Hud.accent,
     enabled: Boolean = true,
     /** The amber corner mark — the one thing a bar slot is allowed to shout about. */
     badge: Boolean = false,
@@ -143,7 +143,7 @@ fun HudGlyphAction(
                     .align(Alignment.TopEnd)
                     .padding(5.dp)
                     .size(8.dp)
-                    .background(HudColors.Amber, CircleShape),
+                    .background(Hud.warning, CircleShape),
             )
         }
     }
@@ -325,14 +325,14 @@ fun HudStepButton(
                 onClick = onClick,
             )
             .clip(shape)
-            .background(if (enabled) HudColors.Field else HudColors.Panel)
-            .border(1.dp, HudColors.Hairline, shape),
+            .background(if (enabled) Hud.field else Hud.panel)
+            .border(1.dp, Hud.hairline, shape),
         contentAlignment = Alignment.Center,
     ) {
         Image(
             glyph,
             description,
-            colorFilter = ColorFilter.tint(if (enabled) HudColors.Cyan else HudColors.TextDim),
+            colorFilter = ColorFilter.tint(if (enabled) Hud.accent else Hud.textDim),
             modifier = Modifier.size(HudGlyphSize.Row.dp),
         )
     }

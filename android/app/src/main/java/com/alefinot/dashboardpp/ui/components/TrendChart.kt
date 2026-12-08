@@ -53,8 +53,9 @@ import com.alefinot.dashboardpp.ui.theme.HudePerfLabel
 import com.alefinot.dashboardpp.ui.theme.HudePerfValue
 import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
 import com.alefinot.dashboardpp.ui.theme.HudeSectionTitle
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
+import com.alefinot.dashboardpp.ui.theme.HudPalettes
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudTouch
 import com.alefinot.dashboardpp.ui.theme.hudCard
@@ -239,13 +240,20 @@ class TrendViewState {
  *
  * The fourth entry is chosen by elimination rather than by taste: cyan, amber and green are already
  * worn by the channels above it, blue sits too close to cyan to read as a different quantity at a
- * glance, and [HudColors.Red] is what [com.alefinot.dashboardpp.ui.screens.PowerScales.tempColor]
+ * glance, and [Hud.danger] is what [com.alefinot.dashboardpp.ui.screens.PowerScales.tempColor]
  * gives an engine that has actually reached temperature — so the trace is the colour the Live page's
  * coolant bar turns for the same reading.
+ *
+ * The inks are read from the active palette, so [accentOf] is composable and is only ever
+ * called from a composable body (the plot captures the result as a local before its Canvas).
  */
-private val ACCENTS = listOf(HudColors.Cyan, HudColors.Amber, HudColors.Green, HudColors.Red)
-
-private fun accentOf(index: Int): Color = ACCENTS[index % ACCENTS.size]
+@Composable
+private fun accentOf(index: Int): Color = when (((index % 4) + 4) % 4) {
+    0 -> Hud.accent
+    1 -> Hud.warning
+    2 -> Hud.success
+    else -> Hud.danger
+}
 
 /**
  * The trend card: its title, the channel chips, the whole-drive figures, the window while it is not
@@ -269,11 +277,11 @@ fun TrendCard(
 
     Column(
         modifier.fillMaxWidth()
-            .hudCard(fill = HudColors.CardInner)
+            .hudCard(fill = Hud.cardInner)
             .padding(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("TREND", color = HudColors.Cyan, style = HudeSectionTitle(0.2f / 13f))
+            Text("TREND", color = Hud.accent, style = HudeSectionTitle(0.2f / 13f))
             Spacer(Modifier.weight(1f))
             // The slot is reserved whether or not the control is in it. The refit only means something
             // while the window is not the drive, but the glyph's touch box is 48 dp and the title is
@@ -319,7 +327,7 @@ fun TrendCard(
             // card's own voice rather than drawn as a flat line, which reads as a measurement of 0.
             Text(
                 "This drive logged no ${ch.label.lowercase(Locale.US)}.",
-                color = HudColors.TextDim,
+                color = Hud.textDim,
                 style = HudeCfgNote(),
             )
         }
@@ -333,7 +341,7 @@ fun TrendCard(
             } else {
                 ""
             },
-            color = HudColors.TextDim,
+            color = Hud.textDim,
             style = HudeCfgNote(),
         )
 
@@ -347,17 +355,17 @@ fun TrendCard(
 private fun ChannelChip(label: String, on: Boolean, onSelect: () -> Unit) {
     val ms = if (HudMotion.enabled) HudMotion.CONTROL_MS else 0
     val fill by animateColorAsState(
-        if (on) HudColors.Cyan.copy(alpha = 0.12f) else HudColors.CardFill,
+        if (on) Hud.accent.copy(alpha = 0.12f) else Hud.cardFill,
         tween(ms, easing = HudMotion.Ease),
         label = "trendChipFill",
     )
     val edge by animateColorAsState(
-        if (on) HudColors.CyanDim else HudColors.CardHairline,
+        if (on) Hud.accentDim else Hud.cardHairline,
         tween(ms, easing = HudMotion.Ease),
         label = "trendChipEdge",
     )
     val ink by animateColorAsState(
-        if (on) HudColors.Cyan else HudColors.TextMuted,
+        if (on) Hud.accent else Hud.textMuted,
         tween(ms, easing = HudMotion.Ease),
         label = "trendChipInk",
     )
@@ -385,6 +393,11 @@ fun TrendChartView(
     val index = state.channel.coerceIn(0, channels.lastIndex)
     val ch = channels[index]
     val accent = accentOf(index)
+    // The plot's chrome inks, read once here for the Canvas below (its draw scope is
+    // not a composable context; the helpers it calls are plain functions).
+    val gridInk = HudPalettes.dark.cardHairline
+    val axisInk = HudPalettes.dark.hairline
+    val cursorInk = HudPalettes.dark.textDim
     val density = LocalDensity.current
     var outer by remember { mutableStateOf(IntSize.Zero) }
     val gutterPx = with(density) { GUTTER.toPx() }
@@ -473,7 +486,7 @@ fun TrendChartView(
             val bottom = size.height - AXIS_BAND.toPx()
             val left = gutterPx
             if (scale == null) {
-                drawEmptyPlot(left, size.width, bottom)
+                drawEmptyPlot(left, size.width, bottom, axisInk)
                 return@Canvas
             }
             val span = state.spanSec.toFloat()
@@ -481,11 +494,11 @@ fun TrendChartView(
             val xOf = { sec: Int -> left + ((sec - state.fromSec) / span) * (size.width - left) }
             val yOf = { value: Double -> scale.fraction(value) * bottom }
 
-            drawGrid(scale, left, size.width, bottom)
+            drawGrid(scale, left, size.width, bottom, gridInk, axisInk)
             drawAverageRule(ch.avg, scale, yOf, left, size.width, bottom, accent)
             drawEnvelope(sink, frame.filled, xOf, scale, yOf, bottom, accent)
             if (state.cursorSec >= 0) {
-                drawCursor(xOf(state.cursorSec), bottom, cursorBucketY(sink, frame.filled, state.cursorSec, yOf))
+                drawCursor(xOf(state.cursorSec), bottom, cursorBucketY(sink, frame.filled, state.cursorSec, yOf), cursorInk)
             }
         }
 
@@ -501,7 +514,7 @@ fun TrendChartView(
                 val y = (plotHDp * frac - LABEL_HALF_DP).coerceIn(0.dp, (plotHDp - LABEL_HALF_DP * 2).coerceAtLeast(0.dp))
                 Text(
                     formatTick(v, scale.step),
-                    color = HudColors.TextDim,
+                    color = Hud.textDim,
                     style = HudePerfLabel(),
                     textAlign = TextAlign.End,
                     modifier = Modifier
@@ -519,7 +532,7 @@ fun TrendChartView(
                 val x = (GUTTER + plotWDp * frac - labelW / 2).coerceIn(0.dp, (widthDp - labelW).coerceAtLeast(0.dp))
                 Text(
                     clock.format(Date(startMs + sec * 1000L)),
-                    color = HudColors.TextDim,
+                    color = Hud.textDim,
                     style = HudePerfLabel(),
                     textAlign = TextAlign.Center,
                     modifier = Modifier
@@ -536,14 +549,14 @@ fun TrendChartView(
             Row(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .background(HudColors.Panel, HudRadius.RowShape)
+                    .background(Hud.panel, HudRadius.RowShape)
                     .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     clock.format(Date(startMs + state.cursorSec * 1000L)) + "  ·  " +
                         hudNum(cursorValue, ch.digits) + " " + ch.unit,
-                    color = HudColors.TextPrimary,
+                    color = Hud.textPrimary,
                     style = HudePerfValue(),
                     maxLines = 1,
                 )
@@ -551,7 +564,7 @@ fun TrendChartView(
                     glyph = HudIcons.Close,
                     description = "Hide the reading",
                     size = HudGlyphSize.Row,
-                    ink = HudColors.TextMuted,
+                    ink = Hud.textMuted,
                     onClick = { state.cursorSec = -1 },
                 )
             }
@@ -639,20 +652,27 @@ private fun Modifier.chartTaps(state: TrendViewState, gutterPx: Float): Modifier
 // ---------------------------------------------------------------------- painting
 
 /** A channel with nothing to draw. Said in words by the card's header line; here, an axis and nothing else. */
-private fun DrawScope.drawEmptyPlot(left: Float, width: Float, bottom: Float) {
-    drawLine(HudColors.Hairline, Offset(left, 0f), Offset(left, bottom), 1f)
-    drawLine(HudColors.Hairline, Offset(left, bottom), Offset(width, bottom), 1f)
+private fun DrawScope.drawEmptyPlot(left: Float, width: Float, bottom: Float, axisInk: Color) {
+    drawLine(axisInk, Offset(left, 0f), Offset(left, bottom), 1f)
+    drawLine(axisInk, Offset(left, bottom), Offset(width, bottom), 1f)
 }
 
 /** The labelled gridlines, plus the plot's own left edge and baseline. */
-private fun DrawScope.drawGrid(scale: ValueScale, left: Float, right: Float, bottom: Float) {
+private fun DrawScope.drawGrid(
+    scale: ValueScale,
+    left: Float,
+    right: Float,
+    bottom: Float,
+    gridInk: Color,
+    axisInk: Color,
+) {
     for (v in scale.ticks) {
         val y = scale.fraction(v) * bottom
         if (y < 0f || y > bottom) continue
-        drawLine(HudColors.CardHairline, Offset(left, y), Offset(right, y), 1f)
+        drawLine(gridInk, Offset(left, y), Offset(right, y), 1f)
     }
-    drawLine(HudColors.Hairline, Offset(left, 0f), Offset(left, bottom), 1f)
-    drawLine(HudColors.Hairline, Offset(left, bottom), Offset(right, bottom), 1f)
+    drawLine(axisInk, Offset(left, 0f), Offset(left, bottom), 1f)
+    drawLine(axisInk, Offset(left, bottom), Offset(right, bottom), 1f)
 }
 
 /**
@@ -760,9 +780,9 @@ private fun DrawScope.drawEnvelope(
 }
 
 /** The cursor: a hairline at the tapped instant, and a dot on the bucket it stands on. */
-private fun DrawScope.drawCursor(x: Float, bottom: Float, y: Float) {
-    drawLine(HudColors.HairlineActive, Offset(x, 0f), Offset(x, bottom), 1f)
-    if (y >= 0f) drawCircle(HudColors.TextPrimary, radius = 3f, center = Offset(x, y))
+private fun DrawScope.drawCursor(x: Float, bottom: Float, y: Float, lineInk: Color) {
+    drawLine(lineInk, Offset(x, 0f), Offset(x, bottom), 1f)
+    if (y >= 0f) drawCircle(HudPalettes.dark.textPrimary, radius = 3f, center = Offset(x, y))
 }
 
 // ---------------------------------------------------------------------- small helpers

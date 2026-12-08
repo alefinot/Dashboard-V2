@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.alefinot.dashboardpp.trips.AccelRun
 import com.alefinot.dashboardpp.ui.components.hudNum
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudeMetric
 import com.alefinot.dashboardpp.ui.theme.HudeMetricUnit
 import com.alefinot.dashboardpp.ui.theme.HudeSectionCaps
@@ -43,25 +43,25 @@ import java.util.Locale
 fun RunResultCard(run: AccelRun) {
     Box(Modifier.hudCard()) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text("0–50", style = HudeSectionCaps(), color = HudColors.Yellow)
+            Text("0–50", style = HudeSectionCaps(), color = Hud.yellow)
             Row {
                 Text(
                     hudNum(run.seconds, 2),
                     style = HudeMetric(),
-                    color = HudColors.TextPrimary,
+                    color = Hud.textPrimary,
                     modifier = Modifier.alignByBaseline(),
                 )
                 Text(
                     " s",
                     style = HudeMetricUnit(),
-                    color = HudColors.TextMuted,
+                    color = Hud.textMuted,
                     modifier = Modifier.alignByBaseline(),
                 )
             }
             Text(
                 clock(run.startedAtMs) + " · " + hudNum(run.finishSpeedKmh, 0) + " km/h",
                 style = HudeSectionCaps(),
-                color = HudColors.TextMuted,
+                color = Hud.textMuted,
             )
         }
     }

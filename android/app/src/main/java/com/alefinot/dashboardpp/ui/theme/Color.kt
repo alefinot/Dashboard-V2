@@ -12,6 +12,12 @@ import androidx.compose.ui.graphics.Color
  * and this file is now the source of the palette. The line numbers below are where
  * each was read, in the last revision that had the page (recoverable with
  * `git show 7104bf96^:src/webui.html`, the commit before the step 0 cleanup).
+ *
+ * Since the app UI redesign (`APP-UI-REDESIGN-2026-12-08`) this object is the
+ * **dark palette definition**: [HudPalettes.dark] reads every slot from it, and the
+ * light palette lives beside it in `Palette.kt`. Screens no longer reference
+ * `HudColors` directly - they ask [Hud] for a semantic slot - so this file is read
+ * by exactly one consumer, and editing a value here changes the dark theme only.
  */
 object HudColors {
     /** `--bg-base` (#000) - the page body, and now the app's background too. */

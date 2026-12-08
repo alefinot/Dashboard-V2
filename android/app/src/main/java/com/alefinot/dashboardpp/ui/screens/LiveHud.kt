@@ -45,7 +45,7 @@ import com.alefinot.dashboardpp.ui.components.LocalEnterActive
 import com.alefinot.dashboardpp.ui.components.flow
 import com.alefinot.dashboardpp.ui.components.hudDuration
 import com.alefinot.dashboardpp.ui.components.rememberHoldToAct
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudSpace
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
@@ -169,7 +169,7 @@ internal fun TopShelf(
                 )
                 if (control == RecordingControlState.UNAVAILABLE && actions.blocked.isNotEmpty()) {
                     Spacer(Modifier.height(HudSpace.Hair))
-                    Text(actions.blocked, color = HudColors.TextDim, style = HudeCfgNote())
+                    Text(actions.blocked, color = Hud.textDim, style = HudeCfgNote())
                 }
             }
             if (s != null) {
@@ -241,7 +241,7 @@ internal fun BottomShelf(
             FuelRail(s)
         }
         Spacer(Modifier.width(HudSpace.Gap))
-        Box(Modifier.width(1.dp).height(GaugeBox).background(HudColors.CardHairline))
+        Box(Modifier.width(1.dp).height(GaugeBox).background(Hud.cardHairline))
         Spacer(Modifier.width(HudSpace.Gap))
         HudGauge(
             value = s.spd,
@@ -253,7 +253,7 @@ internal fun BottomShelf(
             // the unit rather than trailing it after a middot.
             note = sourceLabel(s.src),
             modifier = Modifier.size(GaugeBox),
-            accent = if (s.spd > 0.0) HudColors.Cyan else HudColors.CyanDim,
+            accent = if (s.spd > 0.0) Hud.accent else Hud.accentDim,
         )
     }
 }
@@ -279,9 +279,9 @@ private fun SpeedStrip(s: Snapshot) {
                 "",
                 "s",
                 color = when (s.tmrSt) {
-                    1 -> HudColors.Amber
-                    2 -> HudColors.Green
-                    else -> HudColors.TextPrimary
+                    1 -> Hud.warning
+                    2 -> Hud.success
+                    else -> Hud.textPrimary
                 },
                 num = s.tmrS,
                 places = 2,
@@ -351,22 +351,22 @@ internal fun HudRail(
         HudGlyphAction(
             glyph = HudGlyphLedger.mark("action.hud-visibility"),
             description = eyeSentence,
-            ink = if (hudVisible) HudColors.Cyan else HudColors.TextDim,
+            ink = if (hudVisible) Hud.accent else Hud.textDim,
             onClick = onToggleHud,
         )
-        Box(Modifier.width(26.dp).height(1.dp).background(HudColors.CardHairline))
+        Box(Modifier.width(26.dp).height(1.dp).background(Hud.cardHairline))
         HudGlyphAction(
             glyph = HudGlyphLedger.mark("action.step-up"),
             description = "zoom the map in",
             onClick = onZoomIn,
         )
-        Box(Modifier.width(26.dp).height(1.dp).background(HudColors.CardHairline))
+        Box(Modifier.width(26.dp).height(1.dp).background(Hud.cardHairline))
         HudGlyphAction(
             glyph = HudGlyphLedger.mark("action.step-down"),
             description = "zoom the map out",
             onClick = onZoomOut,
         )
-        Box(Modifier.width(26.dp).height(1.dp).background(HudColors.CardHairline))
+        Box(Modifier.width(26.dp).height(1.dp).background(Hud.cardHairline))
         HudGlyphAction(
             glyph = HudGlyphLedger.mark("action.map-ground"),
             description = "change the map ground (now $groundLabel)",
@@ -392,7 +392,7 @@ internal fun HudRail(
  */
 @Composable
 private fun GnssCapsule(s: Snapshot, modifier: Modifier = Modifier) {
-    val fixColor = if (s.fix == 1) HudColors.Green else HudColors.Amber
+    val fixColor = if (s.fix == 1) Hud.success else Hud.warning
     Column(modifier) {
         SectionTitle("GNSS")
         Row(Modifier.fillMaxWidth()) {
@@ -417,7 +417,7 @@ private fun GnssCapsule(s: Snapshot, modifier: Modifier = Modifier) {
         Text(
             if (s.hasPosition) "${fmt(s.lat, 5)}, ${fmt(s.lon, 5)}" else "NO FIX",
             style = HudeCfgNote(),
-            color = if (s.hasPosition) HudColors.TextDim else HudColors.Amber,
+            color = if (s.hasPosition) Hud.textDim else Hud.warning,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -450,9 +450,9 @@ private fun GnssNum(
     Column(modifier) {
         SectionTitle(label)
         if (num != null) {
-            FlowFigureText(num, places, unit, HudColors.TextPrimary, size = 13)
+            FlowFigureText(num, places, unit, Hud.textPrimary, size = 13)
         } else {
-            FigureText("—", unit, HudColors.TextPrimary, size = 13)
+            FigureText("—", unit, Hud.textPrimary, size = 13)
         }
     }
 }
@@ -468,7 +468,7 @@ private fun SectionTitle(label: String, modifier: Modifier = Modifier) {
     Text(
         label,
         style = HudeSectionCaps(),
-        color = HudColors.TextDim,
+        color = Hud.textDim,
         fontSize = 9.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -563,7 +563,7 @@ private fun PowerBar(
         Text(
             label,
             style = HudeSectionCaps(),
-            color = HudColors.TextDim,
+            color = Hud.textDim,
             fontSize = 9.sp,
             maxLines = 1,
         )
@@ -597,16 +597,16 @@ private fun PowerBar(
 @Composable
 private fun FuelRail(s: Snapshot) {
     val barColor = when {
-        s.fuelSt != 1 -> HudColors.TextDim
-        s.fuelPct <= 10 -> HudColors.Red
-        s.fuelPct <= 25 -> HudColors.Amber
-        else -> HudColors.Cyan
+        s.fuelSt != 1 -> Hud.textDim
+        s.fuelPct <= 10 -> Hud.danger
+        s.fuelPct <= 25 -> Hud.warning
+        else -> Hud.accent
     }
     Row(
         Modifier.fillMaxWidth().padding(top = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("FUEL", style = HudeSectionCaps(), color = HudColors.TextDim, fontSize = 9.sp)
+        Text("FUEL", style = HudeSectionCaps(), color = Hud.textDim, fontSize = 9.sp)
         Spacer(Modifier.width(HudSpace.Hair))
         Box(Modifier.weight(1f)) {
             FlowBar(s.fuelPct.toDouble(), barColor)
@@ -618,7 +618,7 @@ private fun FuelRail(s: Snapshot) {
             s.fuelL,
             2,
             "L",
-            HudColors.TextPrimary,
+            Hud.textPrimary,
             size = StripFigure,
             modifier = Modifier.width(BarFigureBox),
             align = TextAlign.End,
@@ -652,7 +652,7 @@ private fun FuelRail(s: Snapshot) {
                 else -> "Fuel input state ${s.fuelSt} - the reading cannot be trusted."
             },
             style = HudeCfgNote(),
-            color = HudColors.Amber,
+            color = Hud.warning,
         )
     }
 }
@@ -671,7 +671,12 @@ private data class Figure(
     val label: String,
     val value: String,
     val unit: String = "",
-    val color: Color = HudColors.TextPrimary,
+    /**
+     * Null means "the page's primary ink". A data class constructor is not a composable
+     * context, so the default cannot ask [Hud] for a slot; [Strip] resolves null against
+     * the active palette where the figure is actually drawn.
+     */
+    val color: Color? = null,
     /** Not null for a flowing number; [value] is then unused. */
     val num: Double? = null,
     val places: Int = 1,
@@ -690,22 +695,25 @@ private fun Strip(vararg figures: Figure) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         figures.forEachIndexed { i, f ->
             if (i > 0) {
-                Box(Modifier.width(1.dp).fillMaxHeight().background(HudColors.CardHairline))
+                Box(Modifier.width(1.dp).fillMaxHeight().background(Hud.cardHairline))
             }
             Column(Modifier.weight(1f).padding(horizontal = 5.dp, vertical = 3.dp)) {
                 Text(
                     f.label,
                     style = HudeSectionCaps(),
-                    color = HudColors.TextDim,
+                    color = Hud.textDim,
                     fontSize = 9.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(1.dp))
+                // The figure's ink, resolved here where the palette is readable: a Figure
+                // that named no colour wears the page's primary ink.
+                val ink = f.color ?: Hud.textPrimary
                 if (f.num != null) {
-                    FlowFigureText(f.num, f.places, f.unit, f.color, size = StripFigure)
+                    FlowFigureText(f.num, f.places, f.unit, ink, size = StripFigure)
                 } else {
-                    FigureText(f.value, f.unit, f.color, size = StripFigure)
+                    FigureText(f.value, f.unit, ink, size = StripFigure)
                 }
             }
         }
@@ -740,7 +748,7 @@ private fun FigureText(
         buildAnnotatedString {
             withStyle(SpanStyle(color = color, fontWeight = FontWeight.W600)) { append(value) }
             if (unit.isNotEmpty()) {
-                withStyle(SpanStyle(color = HudColors.TextDim, fontSize = 10.sp)) { append(" $unit") }
+                withStyle(SpanStyle(color = Hud.textDim, fontSize = 10.sp)) { append(" $unit") }
             }
         },
         style = HudePerfValue(),
@@ -766,7 +774,7 @@ private fun FlowBar(percent: Double, color: Color) {
         Modifier
             .fillMaxWidth()
             .height(7.dp)
-            .background(HudColors.Track, HudRadius.PillShape),
+            .background(Hud.track, HudRadius.PillShape),
     ) {
         Box(
             Modifier
@@ -861,23 +869,23 @@ private fun StatusChip(
             // RECORDING pill rather than replacing it with a link state. Amber and no breath:
             // nothing is being written, and a pill that breathes would claim it is.
             state.paused -> HudStateChip(
-                "PAUSED", HudGlyphLedger.mark("readout.paused"), HudColors.Amber,
+                "PAUSED", HudGlyphLedger.mark("readout.paused"), Hud.warning,
                 pulse = false, active = active,
                 hold = hold::progress,
             )
             state.recording -> HudStateChip(
-                "RECORDING", HudGlyphLedger.mark("readout.recording"), HudColors.Green,
+                "RECORDING", HudGlyphLedger.mark("readout.recording"), Hud.success,
                 pulse = true, active = active,
                 hold = hold::progress,
             )
             // Nothing has come back yet on this connection - that is not the same
             // claim as "the dashboard stopped answering", which is what NO DATA means.
             state.lastOkMs == 0L -> HudStateChip(
-                "CONNECTING", HudGlyphLedger.mark("link.off"), HudColors.TextDim,
+                "CONNECTING", HudGlyphLedger.mark("link.off"), Hud.textDim,
                 active = active,
             )
             state.polling && state.stale -> HudStateChip(
-                "NO DATA", HudGlyphLedger.mark("readout.stale"), HudColors.Red,
+                "NO DATA", HudGlyphLedger.mark("readout.stale"), Hud.danger,
                 active = active,
             )
             state.polling -> HudStateChip(
@@ -885,9 +893,9 @@ private fun StatusChip(
                 // drive that NOT RECORDING carries - hairline, wash, word and mark all in
                 // the red (2.0.7/179, the word following on 2.0.7/180 at the maintainer's
                 // request). A tap here starts a drive.
-                "LOGGING IDLE", HudGlyphLedger.mark("link.on"), HudColors.Red,
+                "LOGGING IDLE", HudGlyphLedger.mark("link.on"), Hud.danger,
                 active = active,
-                edge = HudColors.Red,
+                edge = Hud.danger,
                 borderAlpha = 0.55f,
                 washAlpha = 0.12f,
             )
@@ -896,9 +904,9 @@ private fun StatusChip(
                 // pill cannot claim a second meaning for the dot. The hairline and wash are
                 // red (2.0.7/179): "nothing is recording" is a warning about the drive, and
                 // the word stays dim because it is not a claim about the link.
-                "NOT RECORDING", HudGlyphLedger.mark("readout.recording"), HudColors.TextDim,
+                "NOT RECORDING", HudGlyphLedger.mark("readout.recording"), Hud.textDim,
                 active = active,
-                edge = HudColors.Red,
+                edge = Hud.danger,
                 borderAlpha = 0.55f,
                 washAlpha = 0.12f,
             )

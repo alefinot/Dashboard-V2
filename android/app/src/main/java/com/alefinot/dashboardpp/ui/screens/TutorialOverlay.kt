@@ -38,7 +38,7 @@ import com.alefinot.dashboardpp.ui.components.HudIcons
 import com.alefinot.dashboardpp.ui.components.HudOverlayScrim
 import com.alefinot.dashboardpp.ui.components.HudToggle
 import com.alefinot.dashboardpp.ui.components.hudPressable
-import com.alefinot.dashboardpp.ui.theme.HudColors
+import com.alefinot.dashboardpp.ui.theme.Hud
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudeBody
 import com.alefinot.dashboardpp.ui.theme.HudeFormLabel
@@ -102,25 +102,25 @@ fun TutorialOverlay(context: Context) {
                     Image(
                         HudGlyphLedger.mark(card.glyphId),
                         contentDescription = null,
-                        colorFilter = ColorFilter.tint(HudColors.Cyan),
+                        colorFilter = ColorFilter.tint(Hud.accent),
                         modifier = Modifier.width(HudGlyphSize.Card.dp).height(HudGlyphSize.Card.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         card.title,
-                        color = HudColors.TextPrimary,
+                        color = Hud.textPrimary,
                         style = HudeHeading(),
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         "${step + 1} / ${steps.size}",
-                        color = HudColors.TextDim,
+                        color = Hud.textDim,
                         style = HudePerfLabel(),
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(card.body, color = HudColors.TextMuted, style = HudeBody())
+                Text(card.body, color = Hud.textMuted, style = HudeBody())
                 Spacer(Modifier.height(16.dp))
                 // The flag's one control on the tour, on every card (decision
                 // 2026-11-22): reachable wherever the reader stopped reading.
@@ -128,7 +128,7 @@ fun TutorialOverlay(context: Context) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "DON\u2019T SHOW THIS AGAIN",
-                        color = HudColors.Cyan,
+                        color = Hud.accent,
                         style = HudeFormLabel(),
                         modifier = Modifier.weight(1f),
                     )
@@ -159,7 +159,7 @@ fun TutorialOverlay(context: Context) {
                                         onClick = { step = i },
                                     )
                                     .background(
-                                        if (i == step) HudColors.Cyan else HudColors.Hairline,
+                                        if (i == step) Hud.accent else Hud.hairline,
                                         CircleShape,
                                     )
                                     .width(10.dp)
