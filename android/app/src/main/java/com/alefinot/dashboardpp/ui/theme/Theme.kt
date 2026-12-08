@@ -4,63 +4,15 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
-
-/**
- * The look the owner picked in App Settings → General → APPEARANCE. [SYSTEM] follows
- * the phone's own dark-mode setting; the other two pin the app regardless of it.
- *
- * The stored row is the enum's name (see `RecorderSettings.KEY_THEME`); a row this
- * build does not know - an empty first install, or a value from a build that offered
- * more - resolves to [SYSTEM], the same leniency the map style gives an unknown id.
- */
-enum class ThemeMode {
-    SYSTEM,
-    DARK,
-    LIGHT,
-    ;
-
-    companion object {
-        fun fromStored(stored: String?): ThemeMode =
-            values().firstOrNull { it.name == stored } ?: SYSTEM
-    }
-}
-
-/**
- * The chosen [ThemeMode], mirrored from the app's preferences the way
- * [HudMotion] mirrors the motion switch and `MapStylePref` mirrors the map ground:
- * DataStore never answers synchronously, so a theme that asked it directly would draw
- * its first frame on the default and swap palettes a beat later.
- *
- * [com.alefinot.dashboardpp.MainActivity] seeds it during the splash, the picker in
- * App Settings writes the store and this object together, and `ConnectedTabs` keeps it
- * true whenever the store changes - so the shell recomposes the instant the owner
- * picks, with no restart. A Compose state object, so reading [current] from a
- * composable subscribes it.
- */
-object ThemePref {
-    private val _current = mutableStateOf(ThemeMode.SYSTEM)
-
-    val current: ThemeMode get() = _current.value
-
-    /** Written with the stored row, on the warm read and on every pick. */
-    fun set(stored: String?) {
-        val next = ThemeMode.fromStored(stored)
-        if (next != _current.value) _current.value = next
-    }
-}
 
 /**
  * Material's colour scheme mapped from the active [HudPalette].
@@ -87,31 +39,18 @@ private fun hudDarkColorScheme(p: HudPalette) = darkColorScheme(
     outlineVariant = p.hairline,
 )
 
-/** The same mapping on Material's light scheme - one palette, one reading, both ways. */
-private fun hudLightColorScheme(p: HudPalette) = lightColorScheme(
-    primary = p.accent,
-    onPrimary = p.bg,
-    secondary = p.accentDim,
-    onSecondary = p.textPrimary,
-    error = p.danger,
-    onError = p.bg,
-    background = p.bg,
-    onBackground = p.textPrimary,
-    surface = p.surface,
-    onSurface = p.textPrimary,
-    onSurfaceVariant = p.textMuted,
-    outline = p.textMuted,
-    outlineVariant = p.hairline,
-)
-
 /**
  * The app's one theme wrapper: provides the active palette to every [Hud] accessor
  * below it, and builds Material's scheme from the same palette so the two can never
  * drift apart.
  *
  * Before the redesign this function hard-coded the dark scheme from `HudColors`; the
- * redesign plan (`APP-UI-REDESIGN-2026-12-08`) routes it through [HudPalettes], picked
- * by [ThemePref] - [ThemeMode.SYSTEM] resolving against the phone's own setting.
+ * redesign plan (`APP-UI-REDESIGN-2026-12-08`) routes it through [HudPalettes]. The
+ * plan also carried a light palette and a System/Dark/Light picker; the maintainer
+ * saw the light sweep on the bench on 2026-12-08 and ordered it deleted the same day
+ * ("delete light mode is obscene"), so the app is dark-only again and [HudPalettes]
+ * ships exactly one palette. The slot layer stays - it is what keeps the screens
+ * palette-agnostic - but nothing picks between palettes any more.
  *
  * The page has no ripple anywhere: pressing a `button` scales it to 0.98 and its
  * fill brightens. The app copies that (see HudButton) instead of putting a ripple
@@ -120,49 +59,24 @@ private fun hudLightColorScheme(p: HudPalette) = lightColorScheme(
  */
 @Composable
 fun HudTheme(content: @Composable () -> Unit) {
-    val dark = when (ThemePref.current) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-    }
-    val palette = if (dark) HudPalettes.dark else HudPalettes.light
+    val palette = HudPalettes.dark
     // The system bars follow the palette. Edge-to-edge is enforced from API 35, so the
     // bars are transparent and the app paints behind them ([DashboardRoot]'s ground is
-    // what shows through); what the phone adds there is the icon contrast, and it must
-    // flip with the theme or a light page carries white, invisible status icons. Below
-    // 35 the window's own bar colours still count, and the XML theme's dark ones would
-    // sit as a dark strip over a light app - so they are repainted to the palette's
-    // ground there, and left alone on 35+ where the platform ignores them.
+    // what shows through); what the phone adds there is the icon contrast. The app is
+    // dark-only, so the icons are the light kind over a dark ground. Below 35 the
+    // window's own bar colours still count and are repainted to the palette's ground
+    // (the XML theme's dark ones would otherwise sit as a strip of a different dark);
+    // on 35+ they are left alone, where the platform ignores them.
     val activity = LocalContext.current.unwrapActivity()
     val view = LocalView.current
-    // A change of the resolved look re-enters the app cleanly instead of updating the
-    // tree in place. Bench, 2026-12-08 (Mi 9 Lite, MIUI): flipping the palette live
-    // left nodes of the open page painting the previous palette's ink, and the
-    // recreate-the-page-content attempt traded that for entrances stuck mid-fade -
-    // the in-place update of a static composition local misbehaves somewhere under
-    // this shell, and both halves of the screen ended up disagreeing. Re-entering is
-    // the one path this tree has never misrendered on (a cold start), so every
-    // palette change - the picker's pick, or SYSTEM following the phone - takes it.
-    // The cost is the session's transient UI state (open page, scroll, editor); the
-    // shell's own state (the BLE link, the store, the paired vehicles) lives in the
-    // process and survives. The first composition of an activity is exempt: that is
-    // the cold start, which is already clean.
-    val seenFirst = remember { mutableStateOf(true) }
-    LaunchedEffect(dark) {
-        if (seenFirst.value) {
-            seenFirst.value = false
-            return@LaunchedEffect
-        }
-        activity?.recreate()
-    }
     // statusBarColor/navigationBarColor are deprecated by the platform from 35, where
     // the guard below skips them; the suppression covers the pre-35 branch only.
     @Suppress("DEPRECATION")
-    LaunchedEffect(dark, palette, activity) {
+    LaunchedEffect(palette, activity) {
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowInsetsControllerCompat(window, view)
-        controller.isAppearanceLightStatusBars = !dark
-        controller.isAppearanceLightNavigationBars = !dark
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
         if (Build.VERSION.SDK_INT < 35) {
             window.statusBarColor = palette.bg.toArgb()
             window.navigationBarColor = palette.bg.toArgb()
@@ -170,7 +84,7 @@ fun HudTheme(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalHudPalette provides palette) {
         MaterialTheme(
-            colorScheme = if (dark) hudDarkColorScheme(palette) else hudLightColorScheme(palette),
+            colorScheme = hudDarkColorScheme(palette),
             typography = HudeTypography(),
         ) {
             content()

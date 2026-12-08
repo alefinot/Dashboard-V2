@@ -245,24 +245,19 @@ object HudBrushes {
      * the gradient into. White holds to 30% the way the CSS stop does.
      *
      * A composable getter since the redesign (`APP-UI-REDESIGN-2026-12-08`): the
-     * gradient's two inks come from the active palette, so the light theme paints
-     * the heading in its own ink instead of white-on-white. Every call site is
-     * already inside a composable.
+     * gradient's two inks come from the active palette. The light palette that made
+     * this getter conditional was deleted on the maintainer's order the same day
+     * (see [HudPalettes]), so there is one branch again - but the read stays on the
+     * palette, so a future palette inherits the heading without a second copy of
+     * this rule.
      */
     val title: Brush
         @Composable @ReadOnlyComposable
-        get() = if (LocalHudPalette.current === HudPalettes.dark) {
-            Brush.linearGradient(
-                0f to Hud.white,
-                0.3f to Hud.white,
-                1f to Hud.accent,
-            )
-        } else {
-            // The plan's light-theme rule: a plain accent, no gradient. A gradient
-            // that starts in white is invisible on a white page - only its cyan tail
-            // shows, which reads as a washed-out heading.
-            Brush.linearGradient(0f to Hud.accent, 1f to Hud.accent)
-        }
+        get() = Brush.linearGradient(
+            0f to Hud.white,
+            0.3f to Hud.white,
+            1f to Hud.accent,
+        )
 }
 
 /**

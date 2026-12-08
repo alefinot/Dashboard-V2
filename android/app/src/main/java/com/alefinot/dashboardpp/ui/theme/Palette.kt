@@ -63,8 +63,7 @@ data class HudPalette(
     // ── Edges & shadows ─────────────────────────────────────────────────────
     /** The hairline on overlays and fields. */
     val hairline: Color,
-    /** A card's hairline - the dark palette's single 7% weight (plan §3.1); in light a
-     * fainter slate edge, because a white card already separates itself from the page. */
+    /** A card's hairline - the same single 7% weight as [hairline] (plan §3.1). */
     val cardHairline: Color,
     /** A card's hairline while selected/pressed. */
     val cardHairlineHover: Color,
@@ -104,9 +103,15 @@ data class HudPalette(
 )
 
 /**
- * The two shipped palettes. [dark] is the identity theme and reads its values from
+ * The shipped palette. [dark] is the identity theme and reads its values from
  * [HudColors] (the surviving copy of the deleted WebUI's tokens, provenance intact in
- * `Color.kt`); [light] is the daylight theme from the redesign plan §3.2.
+ * `Color.kt`).
+ *
+ * The redesign plan (`APP-UI-REDESIGN-2026-12-08`) §3.2 also specified a daylight
+ * palette and a System/Dark/Light picker; the maintainer saw the light sweep on the
+ * bench on 2026-12-08 and ordered it deleted the same day, so this is the only palette
+ * that ships. The slot layer and its one consumer ([Hud]) stay - they are what keeps
+ * every screen palette-agnostic - but nothing resolves a second palette any more.
  */
 object HudPalettes {
 
@@ -147,51 +152,5 @@ object HudPalettes {
         textMuted = HudColors.TextMuted,
         textDim = HudColors.TextDim,
         white = HudColors.White,
-    )
-
-    /**
-     * The daylight theme (redesign plan §3.2): clean white surfaces with a slate ink,
-     * and the brand cyan shifted to cyan-700 because `#00E5FF` fails AA contrast on
-     * white. Translucency is dropped - a glass sheet over white content reads as
-     * washed out - so the overlay family is opaque and the depth comes from soft
-     * shadows and a slightly stronger hairline instead.
-     */
-    val light = HudPalette(
-        name = "light",
-        bg = Color(0xFFF2F5F9),
-        bgAlt = Color(0xFFF2F5F9),
-        surface = Color(0xFFFFFFFF),
-        panel = Color(0xFFFFFFFF),
-        cardFill = Color(0xFFFFFFFF),
-        cardFillHover = Color(0xFFF8FAFC),
-        cardHover = Color(0xFFF1F5F9),
-        sheet = Color(0xFFFFFFFF),
-        panelHead = Color(0xFFF1F5F9),
-        panelFocus = Color(0xFFFFFFFF),
-        msg = Color(0xFFF1F5F9),
-        cardInner = Color(0xFFF8FAFC),
-        track = Color(0xFFE4EAF2),
-        field = Color(0xFFFFFFFF),
-        fieldFocus = Color(0xFFFFFFFF),
-        scrim = Color(0x660F172A),
-        hairline = Color(0x1A0F172A),
-        cardHairline = Color(0x140F172A),
-        cardHairlineHover = Color(0x260F172A),
-        hairlineActive = Color(0x660891B2),
-        insetTop = Color(0x0FFFFFFF),
-        shadow = Color(0x1F0F172A),
-        accent = Color(0xFF0891B2),
-        accentDim = Color(0x4D0891B2),
-        blue = Color(0xFF2563EB),
-        success = Color(0xFF059669),
-        warning = Color(0xFFD97706),
-        yellow = Color(0xFFCA8A04),
-        danger = Color(0xFFE11D48),
-        dangerDim = Color(0x14E11D48),
-        partitionColors = HudColors.PartitionColors,
-        textPrimary = Color(0xFF101828),
-        textMuted = Color(0xFF46536B),
-        textDim = Color(0xFF8A99B0),
-        white = Color(0xFFFFFFFF),
     )
 }

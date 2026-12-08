@@ -92,7 +92,6 @@ import com.alefinot.dashboardpp.ui.theme.HudeFormLabel
 import com.alefinot.dashboardpp.ui.theme.HudeHeading
 import com.alefinot.dashboardpp.ui.theme.HudePerfLabel
 import com.alefinot.dashboardpp.ui.theme.HudePerfValue
-import com.alefinot.dashboardpp.ui.theme.ThemeMode
 
 import com.alefinot.dashboardpp.ui.theme.hudCard
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
@@ -162,11 +161,6 @@ fun SettingsScreen(
     val backgroundOn by settings.backgroundEnabled
         .collectAsStateWithLifecycle(initialValue = true)
     val motionOn by settings.motionEnabled.collectAsStateWithLifecycle(initialValue = true)
-    // The look (App Settings → General → APPEARANCE). The store keeps the enum name and
-    // ThemeMode resolves it - an unknown or empty row becomes SYSTEM rather than an error,
-    // the same leniency the map ground gets.
-    val themeId by settings.themeMode.collectAsStateWithLifecycle(initialValue = "")
-    val chosenTheme = remember(themeId) { ThemeMode.fromStored(themeId) }
     // The start tour's flag, read the other way round from what the row shows:
     // the store holds "hidden", the owner chooses "show at startup".
     val tutorialHidden by settings.tutorialHidden
@@ -347,24 +341,9 @@ fun SettingsScreen(
                 on = motionOn,
                 toggleLabel = "motion",
             ) { on -> scope.launch { settings.setMotionEnabled(on) } }
-            Spacer(Modifier.height(8.dp))
-            // The palette (redesign plan 2026-12-08): the app's own look, chosen beside
-            // MOTION because both answer "how does the app appear". SYSTEM follows the
-            // phone's dark-mode setting; DARK and LIGHT pin the app whatever it says.
-            GroupHead("THEME")
-            Spacer(Modifier.height(4.dp))
-            HudSelectMenu(
-                triggerLabel = chosenTheme.name,
-                items = ThemeMode.values().toList(),
-                label = { it.name },
-                isSelected = { it == chosenTheme },
-                onPick = { picked ->
-                    // The store is the one place the pick lands: the shell's mirror flips
-                    // ThemePref from it, and HudTheme re-enters the app cleanly on the
-                    // resolved look's change (see Theme.kt for why in place is not it).
-                    scope.launch { settings.setThemeMode(picked.name) }
-                },
-            )
+            // The THEME row the redesign added (palette picker, 2026-12-08) was deleted
+            // the same day on the maintainer's order - light mode never shipped; the
+            // app is dark-only and APPEARANCE keeps only the motion switch.
         }
 
         // ── Always on ────────────────────────────────────────────────────
