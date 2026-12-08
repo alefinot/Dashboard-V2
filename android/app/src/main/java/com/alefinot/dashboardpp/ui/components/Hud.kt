@@ -159,18 +159,21 @@ fun HudButton(
     val border = when (style) {
         HudButtonStyle.PRIMARY -> Hud.accentDim              // rgba(0,229,255,.3)
         HudButtonStyle.SECONDARY -> Hud.white.copy(alpha = 0.1f)   // rgba(255,255,255,.1)
-        HudButtonStyle.WARNING -> Hud.warning.copy(alpha = 0.4f)   // rgba(255,145,0,.4)
-        HudButtonStyle.DANGER -> Hud.danger.copy(alpha = 0.4f)     // rgba(255,23,68,.4)
+        // The page's .4 edges on its own hues; the hues are the palette's now
+        // (component-polish pass, redesign step 5).
+        HudButtonStyle.WARNING -> Hud.warning.copy(alpha = 0.4f)
+        HudButtonStyle.DANGER -> Hud.danger.copy(alpha = 0.4f)
     }
     val foreground = when (style) {
         HudButtonStyle.PRIMARY -> Hud.white
         HudButtonStyle.SECONDARY -> Hud.textPrimary
-        // The light inks of the warning/danger gradients: they sit *on* a coloured
-        // surface, like [Hud.white] on the accent, and the gradient itself is a
-        // theme-layer brush (HudBrushes) - so these stay literals until the
-        // component-polish pass retunes both together.
-        HudButtonStyle.WARNING -> Color(0xFFFFB74D)              // .btn-warning color
-        HudButtonStyle.DANGER -> Color(0xFFFF8A80)               // .btn-danger color
+        // The warning/danger buttons wear their own semantic ink, as the glyph
+        // ledger's one-ink rule asks. They used to be the page's lighter literals
+        // (#FFB74D/#FF8A80 on the old #FF9100/#FF1744 gradients); the polish pass
+        // (redesign step 5) moved both the ink and [HudBrushes]' ramps onto the
+        // refined palette semantics, so the pair can no longer drift apart.
+        HudButtonStyle.WARNING -> Hud.warning
+        HudButtonStyle.DANGER -> Hud.danger
     }
     Box(
         modifier
@@ -245,18 +248,21 @@ fun HudToggle(
     label: String? = null,
     onToggle: (Boolean) -> Unit,
 ) {
-    // The switch keeps the old page's `.adv-switch` values pixel-for-pixel (2026-12-08
-    // plan, step 1: dark stays the old values): the track-on is the page's pure cyan
-    // rgba(0,255,255,.25) - not the brand accent's #00E5FF - and the off track/knob
-    // greys are its own. The component-polish pass retunes this control (and its light
-    // values) as a whole.
+    // The switch keeps the page's `.adv-switch` geometry (34x18 track, 14 dp knob,
+    // 25% wash) but not its literals any more: the component-polish pass (redesign
+    // step 5) moved the three colours onto the palette. The on track is the brand
+    // accent at the page's own 25% (it was the page's pure cyan rgba(0,255,255,.25)
+    // - a hue the app no longer names); the off greys become the app's white
+    // hairline family and its slate ink, at the same brightness the old neutrals
+    // (#2A2A2A / #666666) drew at over the dark grounds. The light values this
+    // note once promised were deleted with the light palette the same day.
     val track by animateColorAsState(
-        if (on) Color(0x4000FFFF) else Color(0xFF2A2A2A),
+        if (on) Hud.accent.copy(alpha = 0.25f) else Hud.white.copy(alpha = 0.14f),
         tween(HudMotion.SWITCH_MS, easing = HudMotion.Ease),
         label = "switchTrack",
     )
     val knobColor by animateColorAsState(
-        if (on) Hud.accent else Color(0xFF666666),
+        if (on) Hud.accent else Hud.textDim,
         tween(HudMotion.SWITCH_MS, easing = HudMotion.Ease),
         label = "switchKnob",
     )

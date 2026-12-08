@@ -228,14 +228,21 @@ object HudBrushes {
     /** `.btn-secondary` - a flat fill, `rgba(30,41,59,.7)`, not a gradient. */
     val secondary = Color(0xB31E293B)
 
-    /** `.btn-warning`. */
+    /**
+     * `.btn-warning`, retuned in the component-polish pass (redesign step 5): the
+     * page's two-hue burnt-orange ramp (`#FF9100`→`#D84315`) is gone; the wash is
+     * the refined [Hud.warning] semantic at the page's own 20%→30% alphas, so the
+     * button follows the palette like every other control.
+     */
+    @Composable
     fun warning(): Brush = Brush.linearGradient(
-        listOf(Color(0x33FF9100), Color(0x4DD84315)),
+        listOf(Hud.warning.copy(alpha = 0.2f), Hud.warning.copy(alpha = 0.3f)),
     )
 
-    /** `.btn-danger`. */
+    /** `.btn-danger` - the same retune as [warning], on [Hud.danger]. */
+    @Composable
     fun danger(): Brush = Brush.linearGradient(
-        listOf(Color(0x33FF1744), Color(0x4CC62828)),
+        listOf(Hud.danger.copy(alpha = 0.2f), Hud.danger.copy(alpha = 0.3f)),
     )
 
     /**
