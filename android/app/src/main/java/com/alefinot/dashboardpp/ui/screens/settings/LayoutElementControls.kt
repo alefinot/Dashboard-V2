@@ -164,6 +164,26 @@ private fun LayoutElementRow(
                     Text(it, style = HudeCfgNote(), color = HudColors.TextDim)
                 }
             }
+            // The pen leads the trailing controls (maintainer's order, 2026-12-08:
+            // the switch and the pen traded places) — the sheet's door drawn where a
+            // finger looks for an edit, and its 44 dp box is what makes every row the
+            // same height: the control box the Visible switch gives the rows that have
+            // one now rides the rows that have none too — Viewport Center used to sit
+            // a switch's height short of its neighbours.
+            Box(
+                Modifier
+                    .padding(start = 8.dp)
+                    .hudPressable(enabled = enabled, onClick = onOpen)
+                    .size(44.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    HudIcons.Edit,
+                    contentDescription = "edit ${element.label} settings",
+                    colorFilter = ColorFilter.tint(HudColors.Cyan),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             LayoutElements.toggleOf(element)?.let { toggle ->
                 val on = LayoutElements.truthy(state.rows[toggle.key]?.value)
                 Box(
@@ -178,25 +198,6 @@ private fun LayoutElementRow(
                         onToggle = { store.edit(toggle, it, null) },
                     )
                 }
-            }
-            // The pen every element row carries, and the sheet's door drawn where a
-            // finger looks for an edit. It is also what makes every row the same
-            // height: the 44 dp control box the Visible switch already gives the rows
-            // that have one now rides the rows that have none too — Viewport Center
-            // used to sit a switch's height short of its neighbours.
-            Box(
-                Modifier
-                    .padding(start = 8.dp)
-                    .hudPressable(enabled = enabled, onClick = onOpen)
-                    .size(44.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    HudIcons.Edit,
-                    contentDescription = "edit ${element.label} settings",
-                    colorFilter = ColorFilter.tint(HudColors.Cyan),
-                    modifier = Modifier.size(18.dp),
-                )
             }
         }
     }
