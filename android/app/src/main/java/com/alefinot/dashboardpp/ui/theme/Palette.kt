@@ -63,7 +63,8 @@ data class HudPalette(
     // ── Edges & shadows ─────────────────────────────────────────────────────
     /** The hairline on overlays and fields. */
     val hairline: Color,
-    /** A card's hairline - fainter than [hairline] in the dark palette. */
+    /** A card's hairline - the dark palette's single 7% weight (plan §3.1); in light a
+     * fainter slate edge, because a white card already separates itself from the page. */
     val cardHairline: Color,
     /** A card's hairline while selected/pressed. */
     val cardHairlineHover: Color,

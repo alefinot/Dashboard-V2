@@ -18,11 +18,16 @@ import androidx.compose.ui.graphics.Color
  * light palette lives beside it in `Palette.kt`. Screens no longer reference
  * `HudColors` directly - they ask [Hud] for a semantic slot - so this file is read
  * by exactly one consumer, and editing a value here changes the dark theme only.
+ *
+ * The redesign's step 3 (plan §3.1) refined the values away from the page's: a
+ * layered blue-black instead of pure black, solid surfaces instead of translucency,
+ * and softened semantics. The page's own numbers are kept in the comments where they
+ * still explain a slot's job; the values themselves are the plan's.
  */
 object HudColors {
-    /** `--bg-base` (#000) - the page body, and now the app's background too. */
-    val Bg = Color(0xFF000000)
-    val BgAlt = Color(0xFF000000)
+    /** The page body: a blue-black, less halation around the neon on OLED than #000. */
+    val Bg = Color(0xFF070B12)
+    val BgAlt = Color(0xFF070B12)
 
     /**
      * `--bg-card` rgba(16,22,34,.75) - the frosted sheet the page puts on its
@@ -34,42 +39,42 @@ object HudColors {
      * those three, which is what matches - and it works below API 31, where a
      * real blur would not.
      */
-    val Panel = Color(0xBF101622)
-    /** `.card` rgba(22,30,46,.6) - the surface the page builds most of itself from. */
-    val CardFill = Color(0x99161E2E)
-    /** `.card:hover` rgba(26,36,56,.8). */
-    val CardFillHover = Color(0xCC1A2438)
-    /** `.acc-collapser` #131c28 - the option list, opaque by the page's own decision. */
-    val Sheet = Color(0xFF131C28)
-    /** `details summary` rgba(18,25,38,.6) - a panel's header band. */
-    val PanelHead = Color(0x99121926)
-    /** `#searchBar:focus` rgba(20,28,45,.9) - a search field while it has focus. */
-    val PanelFocus = Color(0xE6141C2D)
-    /** `--bg-card-hover` rgba(23,31,48,.85) - what a card looks like under a pointer. */
-    val CardHover = Color(0xD9171F30)
-    /** `#msg:not(:empty)` rgba(15,23,42,.6) - the status strip's fill. */
-    val Msg = Color(0x990F172A)
-    /** `.perf-card` rgba(18,25,38,.8) - a tile inside a card. */
-    val CardInner = Color(0xCC121926)
+    val Panel = Color(0xFF162032)
+    /** `.card` - the surface the page builds most of itself from; solid, plan §3.1. */
+    val CardFill = Color(0xFF101827)
+    /** `.card:hover` - the open list's fill, one lift above the card. */
+    val CardFillHover = Color(0xFF161F30)
+    /** `.acc-collapser` - the option list, opaque by the page's own decision. */
+    val Sheet = Color(0xFF162032)
+    /** `details summary` - a panel's header band. */
+    val PanelHead = Color(0xFF121A28)
+    /** `#searchBar:focus` - a search field while it has focus. */
+    val PanelFocus = Color(0xFF182234)
+    /** `--bg-card-hover` - what a card looks like under a pointer. */
+    val CardHover = Color(0xFF141C2B)
+    /** `#msg:not(:empty)` - the status strip's fill. */
+    val Msg = Color(0xFF0E1520)
+    /** `.perf-card` - a tile inside a card: a recess, darker than the card. */
+    val CardInner = Color(0xFF0C121C)
     /**
-     * `--bg-tertiary` #0f1422 - the empty part of a `.perf-bar`, and the "free"
-     * slice of the flash bar. It is darker than a card on purpose: the page draws
-     * a bar as a recess in the tile, not as a second surface on top of it.
+     * `--bg-tertiary` - the empty part of a `.perf-bar`, and the "free" slice of the
+     * flash bar. It is darker than a card on purpose: the page draws a bar as a recess
+     * in the tile, not as a second surface on top of it.
      */
-    val Track = Color(0xFF0F1422)
-    /** `--bg-input` #121824 - the fill of `input[type=text|number]` and `select`. */
-    val Field = Color(0xFF121824)
-    /** `input:focus` background #182030 - the same field while it has focus. */
-    val FieldFocus = Color(0xFF182030)
-    /** `#confirm-overlay` rgba(4,7,13,.75) - behind a modal dialog. */
-    val Scrim = Color(0xBF04070D)
+    val Track = Color(0xFF0A101B)
+    /** `--bg-input` - the fill of `input[type=text|number]` and `select`. */
+    val Field = Color(0xFF0D1420)
+    /** `input:focus` - the same field while it has focus. */
+    val FieldFocus = Color(0xFF131B2A)
+    /** `#confirm-overlay` - behind a modal dialog. */
+    val Scrim = Color(0xBF05080F)
 
-    /** `--border-color` rgba(255,255,255,.08) - the hairline on overlays and fields. */
-    val Hairline = Color(0x14FFFFFF)
-    /** `.card` border rgba(255,255,255,.05) - a card's hairline is fainter than that. */
-    val CardHairline = Color(0x0DFFFFFF)
-    /** `.card:hover` border rgba(255,255,255,.12). */
-    val CardHairlineHover = Color(0x1FFFFFFF)
+    /** The hairline: one weight, white at 7% (plan §3.1), on every surface edge. */
+    val Hairline = Color(0x12FFFFFF)
+    /** A card's hairline - the same single weight as [Hairline]. */
+    val CardHairline = Color(0x12FFFFFF)
+    /** `.card:hover` border - the hairline lifted while selected or pressed. */
+    val CardHairlineHover = Color(0x26FFFFFF)
     /** `details[open]` border - a panel that is active or focused. */
     val HairlineActive = Color(0x4000E5FF)
     /** The 1px inset top highlight that makes a flat fill read as a glass sheet. */
@@ -83,9 +88,9 @@ object HudColors {
     val CyanDim = Color(0x4D00E5FF)
     /** `--accent-blue` */
     val Blue = Color(0xFF2979FF)
-    /** `--accent-emerald` / `--accent-amber` / `--accent-rose` */
-    val Green = Color(0xFF00E676)
-    val Amber = Color(0xFFFF9100)
+    /** The softened semantics of plan §3.1: the neon's duty, not its volume. */
+    val Green = Color(0xFF2DD4A0)
+    val Amber = Color(0xFFFFB020)
     /**
      * The unit's `COLOR_TEMP_WARN` default (`#ffff00`), which is also the yellow its
      * battery digits hold between the red and green zones. The WebUI palette this file
@@ -93,9 +98,9 @@ object HudColors {
      * page ramp through one, so the value came off the firmware rather than off a guess.
      */
     val Yellow = Color(0xFFFFFF00)
-    val Red = Color(0xFFFF1744)
-    /** `rgba(255,23,68,.08)` - a warning strip's fill. */
-    val RedDim = Color(0x14FF1744)
+    val Red = Color(0xFFFF4D6D)
+    /** A warning strip's fill: the new danger at the page's own 8%. */
+    val RedDim = Color(0x14FF4D6D)
 
     /**
      * The Performance Monitor's partition palette, in the order the old page's
@@ -111,9 +116,9 @@ object HudColors {
         Color(0xFF10B981),
     )
 
-    /** `--text-main` / `--text-muted` / `--text-dim` */
-    val TextPrimary = Color(0xFFF1F5F9)
-    val TextMuted = Color(0xFF94A3B8)
-    val TextDim = Color(0xFF64748B)
+    /** The three inks of plan §3.1: blue-shifted slate instead of Tailwind slate. */
+    val TextPrimary = Color(0xFFEAF1F9)
+    val TextMuted = Color(0xFF9DB0C4)
+    val TextDim = Color(0xFF5E7189)
     val White = Color(0xFFFFFFFF)
 }

@@ -58,14 +58,14 @@ object HudTouch {
 }
 
 object HudRadius {
-    /** `.card`, `.perf-card`, `#msg`, `button`: border-radius 8px. */
-    val Card = 8.dp
-    /** `.confirm-dialog`, `details`: 12px. */
-    val Overlay = 12.dp
+    /** `.card`, `.perf-card`, `#msg`, `button` - the page's 8px, opened to 12 (plan §3.3). */
+    val Card = 12.dp
+    /** `.confirm-dialog`, `details` - the page's 12px, opened to 16 (plan §3.3). */
+    val Overlay = 16.dp
     /** `#searchBar`, `.acc-collapser`: 10px. */
     val Row = 10.dp
-    /** `input[type=text|number]`, `select`: 6px. */
-    val Field = 6.dp
+    /** `input[type=text|number]`, `select` - the page's 6px, opened to 8 (plan §3.3). */
+    val Field = 8.dp
     /** `.ip-banner`: pill. */
     val Pill = 30.dp
     /** `.adv-switch` track: 18px tall, radius 9px. */
