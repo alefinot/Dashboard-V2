@@ -52,7 +52,6 @@ import com.alefinot.dashboardpp.ui.components.hudPressable
 import com.alefinot.dashboardpp.ui.screens.settings.ConfigSchema
 import com.alefinot.dashboardpp.ui.screens.settings.ConfigStore
 import com.alefinot.dashboardpp.ui.screens.settings.FuelPointTable
-import com.alefinot.dashboardpp.ui.screens.settings.LayoutCanvas
 import com.alefinot.dashboardpp.ui.screens.settings.LayoutElement
 import com.alefinot.dashboardpp.ui.screens.settings.LayoutElementList
 import com.alefinot.dashboardpp.ui.screens.settings.LayoutElementSheet
@@ -160,13 +159,6 @@ fun DashboardSettingsScreen(
     var factoryAsk by remember { mutableStateOf(false) }
     /** The UI Layout element whose sheet is open; null when no sheet is up. */
     var layoutSheet by remember { mutableStateOf<LayoutElement?>(null) }
-    /**
-     * Which face of the UI Layout group is up: `false` the row list, `true` the
-     * drag canvas. One flag, one group — both faces render the very same
-     * [LayoutElements.elementsOf] list through the very same store, so moving a
-     * box on the canvas and reading the list's hint can never disagree.
-     */
-    var layoutVisual by remember { mutableStateOf(false) }
 
     // A note about something that happened on the link — a restart the app asked for, a
     // restore — goes stale the moment the link changes. On the bench the page spent the rest
@@ -487,35 +479,23 @@ fun DashboardSettingsScreen(
                                     Modifier.fillMaxWidth().padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    // The two faces of one group: the list asks in
-                                    // words, the canvas answers in boxes. Same elements,
-                                    // same store, same sheet on tap — a query filters the
-                                    // list (the canvas draws the whole screen by nature,
-                                    // so hiding where things are would defeat it).
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        LayoutModeChoice("List", !layoutVisual) { layoutVisual = false }
-                                        LayoutModeChoice("Visual", layoutVisual) { layoutVisual = true }
-                                    }
-                                    if (layoutVisual) {
-                                        LayoutCanvas(
-                                            elements = LayoutElements.elementsOf(group),
-                                            state = state,
-                                            store = store,
-                                            enabled = unitEnabled,
-                                            onOpen = { layoutSheet = it },
-                                        )
-                                    } else {
-                                        LayoutElementList(
-                                            elements = LayoutElements.elementsOf(group),
-                                            state = state,
-                                            store = store,
-                                            query = query,
-                                            searching = searching,
-                                            advanced = advanced,
-                                            enabled = unitEnabled,
-                                            onOpen = { layoutSheet = it },
-                                        )
-                                    }
+                                    // The group's one face: the row list. The Visual
+                                    // drag-to-place canvas that used to sit behind a
+                                    // List ⟷ Visual switch here was removed on the
+                                    // maintainer's order (2026-12-08); the list keeps
+                                    // every control the canvas had — toggles, the
+                                    // position block, the element sheet — so nothing
+                                    // the unit stores became unreachable with it.
+                                    LayoutElementList(
+                                        elements = LayoutElements.elementsOf(group),
+                                        state = state,
+                                        store = store,
+                                        query = query,
+                                        searching = searching,
+                                        advanced = advanced,
+                                        enabled = unitEnabled,
+                                        onOpen = { layoutSheet = it },
+                                    )
                                 }
                             } else {
                                 Column(
@@ -640,28 +620,6 @@ fun DashboardSettingsScreen(
 // ---------------------------------------------------------------------------
 // The cards
 // ---------------------------------------------------------------------------
-
-/**
- * One half of the UI Layout group's List ⟷ Visual switch: a word that dims
- * when it is not the face currently up. Two words, not an icon — the faces
- * differ in *language* (numbers vs. boxes), and a person should not have to
- * guess which glyph means "the picture".
- */
-@Composable
-private fun LayoutModeChoice(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        style = HudeCfgNote(),
-        color = if (selected) HudColors.Cyan else HudColors.TextDim,
-        modifier = Modifier
-            .hudPressable(enabled = true, onClick = onClick)
-            .background(
-                if (selected) HudColors.Cyan.copy(alpha = 0.10f) else Color.Transparent,
-                androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
-            )
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
 
 /**
  * The drawable for a group's badge, by the name the schema carries.

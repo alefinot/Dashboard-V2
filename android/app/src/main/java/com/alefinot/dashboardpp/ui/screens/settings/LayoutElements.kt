@@ -43,8 +43,8 @@ object LayoutElements {
      * at their stored number directly (`src/ui.cpp`: `barX = SIDEBAR_LEFT_X` at
      * 1304, drawn at 1319; `SIDEBAR_RIGHT_X` at 1367), while every other element
      * sits at `BIG_CENTER + OFFSET_*`. Only these three ids are absolute; the
-     * canvas, the slider window and the summary word all read this one rule so the
-     * faces can never disagree about where a bar actually lives.
+     * slider window and the summary word both read this one rule so the list and
+     * the sheet can never disagree about where a bar actually lives.
      */
     fun isAbsolute(elementId: String): Boolean =
         elementId == CENTER_ID || elementId == BAR_LEFT_ID || elementId == BAR_RIGHT_ID
