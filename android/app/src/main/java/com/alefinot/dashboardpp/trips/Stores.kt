@@ -238,6 +238,79 @@ class RecorderSettings(context: Context) {
     }
 
     /**
+     * The graphics profile the owner chose (`graphics_profile`, default `"auto"` — the id
+     * `ui/theme/Graphics.kt` calls `ID_AUTO`; this store keeps plain strings and does not
+     * import the theme, and an id it does not know reads as AUTO over there). AUTO lets the
+     * runtime ladder move; HIGH / BALANCED / LOW pin the tier.
+     */
+    val graphicsProfile: Flow<String> =
+        store.data.catch { emit(emptyPreferences()) }
+            .map { it[KEY_GRAPHICS_PROFILE] ?: "auto" }
+
+    suspend fun setGraphicsProfile(id: String) {
+        store.editLogged(LOG_TAG) { it[KEY_GRAPHICS_PROFILE] = id }
+    }
+
+    /**
+     * The four forced graphics knobs. Each is a Boolean key whose **absence is the answer**
+     * — "follow the profile" — so a null write removes the row and DataStore's missing key
+     * is the whole tri-state, with no sentinel to decode.
+     */
+    val gfxShadows: Flow<Boolean?> =
+        store.data.catch { emit(emptyPreferences()) }
+            .map { it[KEY_GFX_SHADOWS] }
+
+    val gfxGlides: Flow<Boolean?> =
+        store.data.catch { emit(emptyPreferences()) }
+            .map { it[KEY_GFX_GLIDES] }
+
+    val gfxCharts: Flow<Boolean?> =
+        store.data.catch { emit(emptyPreferences()) }
+            .map { it[KEY_GFX_CHARTS] }
+
+    val gfxChrome: Flow<Boolean?> =
+        store.data.catch { emit(emptyPreferences()) }
+            .map { it[KEY_GFX_CHROME] }
+
+    suspend fun setGfxShadows(on: Boolean?) = setGfxOverride(KEY_GFX_SHADOWS, on)
+
+    suspend fun setGfxGlides(on: Boolean?) = setGfxOverride(KEY_GFX_GLIDES, on)
+
+    suspend fun setGfxCharts(on: Boolean?) = setGfxOverride(KEY_GFX_CHARTS, on)
+
+    suspend fun setGfxChrome(on: Boolean?) = setGfxOverride(KEY_GFX_CHROME, on)
+
+    private suspend fun setGfxOverride(key: Preferences.Key<Boolean>, on: Boolean?) {
+        store.editLogged(LOG_TAG) { prefs ->
+            if (on == null) prefs.remove(key) else prefs[key] = on
+        }
+    }
+
+    /**
+     * Everything the graphics runtime needs in one read, for the boot seed
+     * (`MainActivity.warmPreferences`) — five round trips through an already-warm DataStore
+     * are one, and the runtime must not compose a frame between them.
+     */
+    data class GraphicsInputs(
+        val profile: String,
+        val shadows: Boolean?,
+        val glides: Boolean?,
+        val charts: Boolean?,
+        val chrome: Boolean?,
+    )
+
+    suspend fun graphicsInputs(): GraphicsInputs {
+        val prefs = store.data.catch { emit(emptyPreferences()) }.first()
+        return GraphicsInputs(
+            profile = prefs[KEY_GRAPHICS_PROFILE] ?: "auto",
+            shadows = prefs[KEY_GFX_SHADOWS],
+            glides = prefs[KEY_GFX_GLIDES],
+            charts = prefs[KEY_GFX_CHARTS],
+            chrome = prefs[KEY_GFX_CHROME],
+        )
+    }
+
+    /**
      * Whether the app's trip and the dashboard's trip share one boundary (App Settings →
      * SYNC TRIP WITH DASHBOARD, default **on**). The two directions are one switch because
      * they answer the same question - does a trip end when the dashboard says it does? -
@@ -373,6 +446,7 @@ class RecorderSettings(context: Context) {
         tripFilter.first()
         routeQuality.first()
         adaptiveQuality.first()
+        graphicsInputs()
         tripSyncEnabled.first()
         mapStyle.first()
         mapCycle.first()
@@ -455,6 +529,11 @@ class RecorderSettings(context: Context) {
         private val KEY_TRIP_FILTER = stringPreferencesKey("trip_filter")
         private val KEY_ROUTE_QUALITY = intPreferencesKey("route_quality")
         private val KEY_ADAPTIVE_QUALITY = booleanPreferencesKey("adaptive_quality")
+        private val KEY_GRAPHICS_PROFILE = stringPreferencesKey("graphics_profile")
+        private val KEY_GFX_SHADOWS = booleanPreferencesKey("gfx_shadows")
+        private val KEY_GFX_GLIDES = booleanPreferencesKey("gfx_glides")
+        private val KEY_GFX_CHARTS = booleanPreferencesKey("gfx_charts")
+        private val KEY_GFX_CHROME = booleanPreferencesKey("gfx_chrome")
         private val KEY_TRIP_SYNC = booleanPreferencesKey("trip_sync_enabled")
         private val KEY_MAP_STYLE = stringPreferencesKey("map_style")
         private val KEY_MAP_CYCLE = stringPreferencesKey("map_cycle")
