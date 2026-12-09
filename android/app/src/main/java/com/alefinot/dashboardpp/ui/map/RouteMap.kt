@@ -628,7 +628,7 @@ internal object MapMarkers {
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.color = AndroidColor.BLACK
                 style = Paint.Style.STROKE
-                strokeWidth = 2f * density
+                strokeWidth = 1.5f * density
             },
         )
         val baseline = cy - (metrics.ascent + metrics.descent) / 2f
@@ -685,8 +685,8 @@ internal class HeadingArrowDrawable(
 
     private val pad = 3f * density
 
-    /** The dart, in the cursor's proportions: long enough to read as a point. */
-    private val headW = 10f * density
+    /** The dart, in the cursor's proportions: wide enough to read as an arrowhead, not a needle. */
+    private val headW = 12f * density
     private val headL = 20f * density
     private val gap = 5f * density
 
@@ -699,7 +699,7 @@ internal class HeadingArrowDrawable(
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = AndroidColor.WHITE
         style = Paint.Style.STROKE
-        strokeWidth = 2f * density
+        strokeWidth = 1.5f * density
         strokeJoin = Paint.Join.ROUND
     }
 

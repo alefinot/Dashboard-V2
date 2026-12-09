@@ -455,9 +455,9 @@ object MapStyles {
      * Compose's palette for glass and text, and none of those three values is a casing.
      */
     fun casing(style: MapStyle): MapCasing = when (style.ground) {
-        MapGround.LIGHT -> MapCasing(0xB3000000.toInt(), 3.0f)
-        MapGround.IMAGE -> MapCasing(0xCC000000.toInt(), 3.5f)
-        MapGround.DARK -> MapCasing(0x8C00E5FF.toInt(), 4.0f)
+        MapGround.LIGHT -> MapCasing(0xB3000000.toInt(), 1.5f)
+        MapGround.IMAGE -> MapCasing(0xCC000000.toInt(), 2.0f)
+        MapGround.DARK -> MapCasing(0x8C00E5FF.toInt(), 2.5f)
     }
 
     // ─── osmdroid's side ───────────────────────────────────────────────────────
