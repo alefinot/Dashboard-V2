@@ -12,7 +12,7 @@ android {
         applicationId = "com.alefinot.dashboardpp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 249
+        versionCode = 250
         versionName = "2.1.6"
     }
 

@@ -26,9 +26,11 @@ data class TrackPoint(val lat: Double, val lon: Double)
  * the log holds a hole longer than [TripPolicy.GAP_MS], because a thumbnail
  * that bridges a pause draws a road the drive never used. The skeleton picks
  * from inside each run, pins the drive's first position, gives a drive that
- * ended on covered ground a piece of its own for that last position, and never
- * joins two runs, so a 43 k-row drive with six pauses still gets six lines at
- * every budget.
+ * ended on covered ground a piece of its own for that last position, closes a
+ * line wherever the drive jumped over ground the outline already draws, and
+ * never joins two runs, so a 43 k-row drive with six pauses still gets six
+ * lines at every budget - and no stroke ever cuts across ground the drive went
+ * around instead of through.
  */
 class TrackPreview(
     private val maxPoints: Int = MAX_POINTS,
@@ -47,19 +49,53 @@ class TrackPreview(
     fun points(): TrackRuns = decimate(appender.runs())
 
     /**
+     * The shape when every position already fits the budget: the log as it
+     * stands, except across a jump no road can produce. A fix that lands
+     * hundreds of metres away from the one before it, a second apart, is a bad
+     * fix rather than road (bench, 2026-12-09: a 229-point drive carried a
+     * 209 km spike straight across its own thumbnail), so the line closes at
+     * the jump and resumes after it; the fix itself leaves as a piece of its
+     * own, a dot the card draws and nothing more.
+     */
+    private fun splitFixJumps(runs: TrackRuns): TrackRuns {
+        val limit = FIX_JUMP_FACTOR * BASE_TOLERANCE_M
+        val out = ArrayList<List<TrackPoint>>(runs.size)
+        for (run in runs) {
+            var piece = ArrayList<TrackPoint>()
+            for (p in run) {
+                if (piece.isNotEmpty() && metresBetween(piece[piece.size - 1], p) > limit) {
+                    out.add(piece)
+                    piece = ArrayList()
+                }
+                piece.add(p)
+            }
+            out.add(piece)
+        }
+        return out
+    }
+
+    /**
      * The skeleton of [runs] at [toleranceM]: position by position, keeping the
      * ones no kept position is closer than [toleranceM] to. A run's own first
-     * and last position are kept whatever the rule says - they are the drive's
-     * ends, and the card pins its start and end dots to them. The grid of kept
-     * positions is shared by every run, so a drive that returns to ground it
-     * already covered does not draw that ground twice.
+     * position is kept whatever the rule says - it is the drive's start, and the
+     * card pins its green dot to it. The grid of kept positions is shared by
+     * every run, so a drive that returns to ground it already covered does not
+     * draw that ground twice.
+     *
+     * A kept position that sits a jump away from the previous one means the
+     * ground between them was already drawn, and the drive took its own way
+     * around it - strokeing straight across that would cut the corner off, so
+     * the line closes there and a new one opens (bench, 2026-12-09: the 235 km
+     * run's outline carried a 520 m chord across the circuit, bridging 49 km of
+     * repeated laps). The skipped ground stays visible, once, as the outline it
+     * belongs to; only the chord disappears.
      */
     private fun skeletonize(runs: TrackRuns, toleranceM: Double): TrackRuns {
         val cellDeg = toleranceM / METRES_PER_DEG
         val kept = HashMap<Long, ArrayList<TrackPoint>>()
         val out = ArrayList<List<TrackPoint>>(runs.size)
         for (run in runs) {
-            val mine = ArrayList<TrackPoint>()
+            var mine = ArrayList<TrackPoint>()
             for ((i, p) in run.withIndex()) {
                 // The drive's first position is pinned: it is the green dot and the
                 // stroke out of it is the road the drive left on, never a chord.
@@ -67,6 +103,13 @@ class TrackPreview(
                 if (pinned || !coveredBy(kept, p, toleranceM, cellDeg)) {
                     val key = cellKey(p, cellDeg)
                     kept.getOrPut(key) { ArrayList(1) }.add(p)
+                    if (
+                        mine.isNotEmpty() &&
+                        metresBetween(mine[mine.size - 1], p) > JUMP_FACTOR * toleranceM
+                    ) {
+                        out.add(mine)
+                        mine = ArrayList()
+                    }
                     mine.add(p)
                 }
             }
@@ -192,7 +235,7 @@ class TrackPreview(
      * walk over it when no tolerance does.
      */
     private fun decimate(runs: TrackRuns): TrackRuns {
-        if (runs.sumOf { it.size } <= maxPoints) return runs
+        if (runs.sumOf { it.size } <= maxPoints) return splitFixJumps(runs)
         var tolerance = BASE_TOLERANCE_M
         var skeleton = skeletonize(runs, tolerance)
         while (skeleton.sumOf { it.size } > maxPoints && tolerance < MAX_TOLERANCE_M) {
@@ -222,6 +265,28 @@ class TrackPreview(
         /** The last rung of the climb; past it the budget wins and the line is walked evenly. */
         const val MAX_TOLERANCE_M = 512.0
 
+        /**
+         * How many tolerances apart two kept positions may be before the ground
+         * between them counts as "already drawn" and the line closes instead of
+         * bridging it. Consecutive kept positions on ground the drive actually
+         * covered sit one or two tolerances apart at most; a jump of four or
+         * more means the drive spent its way across ground the outline already
+         * shows, and a stroke across that is a chord, not a road. The ground it
+         * skipped is still drawn, by its own kept positions, so closing the
+         * line costs nothing but the chord.
+         */
+        const val JUMP_FACTOR = 4.0
+
+        /**
+         * How many tolerances apart two consecutive logged positions may be
+         * before the jump counts as a bad fix rather than road, on drives too
+         * small to decimate. Sixteen metres times thirty-two is over half a
+         * kilometre between samples a second apart - a hundred and eighty
+         * kilometres an hour, which no bench, no phone and no road produces:
+         * past this the fix is noise, and the line closes around it.
+         */
+        const val FIX_JUMP_FACTOR = 32.0
+
         /** Metres in one degree of latitude; the GPS the files carry is quoted in degrees. */
         const val METRES_PER_DEG = 111_320.0
     }
@@ -243,12 +308,14 @@ class TrackPreview(
  * Earlier versions are deliberately not decoded: `v1` drew one flat polyline
  * across every hole in the log, `v2` halved runs until the drive's early
  * stretches collapsed into chords, `v3` decimated per sample and so spent a
- * multi-lap drive's budget four points per lap. All three are stale answers of
- * superseded rules, so they read as "not scanned yet" and each card rebuilds
- * its shape once, from the file it belongs to.
+ * multi-lap drive's budget four points per lap, and `v4` closed its runs only
+ * at log holes, so a drive that repeated its laps drew chords across the
+ * outline wherever the repeats ended. All four are stale answers of superseded
+ * rules, so they read as "not scanned yet" and each card rebuilds its shape
+ * once, from the file it belongs to.
  */
 object TrackPreviewCodec {
-    const val V = "v4"
+    const val V = "v5"
 
     /** One hundred-thousandths of a degree: the resolution the shape is stored at. */
     private const val MICRO = 100_000.0

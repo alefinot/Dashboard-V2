@@ -173,6 +173,66 @@ class TrackPreviewTest {
         }
     }
 
+    /**
+     * A drive that retraces ground the outline already draws and then leaves it
+     * far away (bench, 2026-12-09: 49 km of repeated laps between two kept
+     * corners of a 235 km run): the line closes at the jump instead of bridging
+     * it with a chord across the ground, and both pieces keep their own shape.
+     */
+    @Test
+    fun aJumpOverAlreadyDrawnGroundClosesTheLineInsteadOfBridgingIt() {
+        val preview = TrackPreview()
+        // Three kilometres straight up, sampled at ~11 m: new ground, kept.
+        repeat(300) { i -> preview.add(i * 1_000L, 45.0 + i * 0.0001, 9.0) }
+        // Back down over the same road to the start: every sample is ground the
+        // line above already draws, so none of them is kept.
+        repeat(300) { i -> preview.add((300 + i) * 1_000L, 45.0299 - i * 0.0001, 9.0) }
+        // Then three kilometres off sideways from the start: new ground again,
+        // kept - and its first position sits three kilometres of path away from
+        // the last kept one, the top of the line that just got retraced.
+        repeat(100) { i -> preview.add((600 + i) * 1_000L, 45.0, 9.0 + i * 0.0004) }
+
+        val runs = preview.points()
+        assertTrue("the jump must split the line", runs.size >= 2)
+        var widest = 0.0
+        for (run in runs) {
+            for (i in 0 until run.size - 1) {
+                widest = maxOf(widest, metresBetween(run[i], run[i + 1]))
+            }
+        }
+        assertTrue(
+            "a stroke spanned ${widest.toInt()} m across drawn ground",
+            widest <= TrackPreview.JUMP_FACTOR * TrackPreview.BASE_TOLERANCE_M,
+        )
+        // The kilometre the drive left on is still drawn, as one of the pieces.
+        assertTrue(
+            "the outline lost its kilometre: runs are " + runs.map { it.size },
+            runs.any { run -> metresBetween(run.first(), run.last()) > 900.0 },
+        )
+    }
+
+    /**
+     * A drive too small to decimate still must not draw a bad fix as road: the
+     * sample a hundred kilometres away leaves as a dot of its own and the
+     * line resumes where the drive actually was (bench, 2026-12-09: a
+     * 229-point drive carried a 209 km spike straight across its thumbnail).
+     */
+    @Test
+    fun aBadFixOnASmallDriveLeavesAsADotInsteadOfASpike() {
+        val preview = TrackPreview()
+        repeat(200) { i -> preview.add(i * 1_000L, 45.0 + i * 0.0001, 9.0) }
+        preview.add(200_000L, 45.9, 9.0)
+        repeat(200) { i -> preview.add((201 + i) * 1_000L, 45.0 + i * 0.0001, 9.0) }
+
+        val runs = preview.points()
+        assertEquals("the spike cuts the line in three pieces", 3, runs.size)
+        assertEquals("the fix itself leaves as a dot", listOf(TrackPoint(45.9, 9.0)), runs[1])
+        assertEquals(200, runs[0].size)
+        assertEquals(200, runs[2].size)
+        assertEquals(45.0, runs.first().first().lat, 0.0)
+        assertEquals(45.0 + 199 * 0.0001, runs.last().last().lat, 0.0001)
+    }
+
     @Test
     fun decimationKeepsADriveInsideItsBudget() {
         assertEquals(3, drive(3).points().single().size)
@@ -289,10 +349,13 @@ class TrackPreviewTest {
 
     @Test
     fun aCachedShapeFromASupersededRuleIsNotReadAsAPreview() {
-        // `v2` halved runs until the drive's early stretches collapsed into chords, and `v3` spent
-        // a multi-lap drive's budget per sample. Both are stale answers of superseded rules, not
-        // previews, so they rebuild once from the file they describe.
+        // `v2` halved runs until the drive's early stretches collapsed into chords,
+        // `v3` spent a multi-lap drive's budget per sample, and `v4` bridged a
+        // repeat-lap drive's covered stretches with chords across the outline. All
+        // are stale answers of superseded rules, not previews, so they rebuild
+        // once from the file they describe.
         assertNull(TrackPreviewCodec.decode("v2|4563005,9288623;4563010,9288630|4562990,9288700"))
         assertNull(TrackPreviewCodec.decode("v3|4563005,9288623;4563010,9288630"))
+        assertNull(TrackPreviewCodec.decode("v4|4563005,9288623;4563010,9288630"))
     }
 }
