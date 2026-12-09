@@ -660,7 +660,9 @@ internal class HeadingMarker(
 }
 
 /**
- * The dart that stands where the drive is and points the way it is going.
+ * The live position's marker: the Google Maps current-location arrow - a slim cursor
+ * arrowhead in Google blue with a white rim, standing on its translucent accuracy
+ * halo - and the one door the map's frame ticker uses to turn its head.
  *
  * Three rules the drawing obeys:
  * - The head turns, the word beside it does not. A rotated `LIVE` is unreadable, and these
@@ -669,8 +671,8 @@ internal class HeadingMarker(
  *   marker's.
  * - Nothing is built per frame. The path is made once, in pixel offsets around the origin;
  *   the ticker moves one float and the map draws.
- * - The tip never touches the label: 15 dp of dart inside an 11 dp box with a 5 dp gap leaves
- *   3 dp of clear air at the worst rotation.
+ * - The tip never touches the label: the halo's own radius keeps the box wide enough at any
+ *   rotation, and the label sits a gap clear of both.
  */
 internal class HeadingArrowDrawable(
     density: Float,
@@ -683,18 +685,30 @@ internal class HeadingArrowDrawable(
 
     private val pad = 3f * density
 
-    /** The box the dart lives in; the dart is longer than it is wide, so it can read as a point. */
-    private val headW = 11f * density
-    private val headL = 15f * density
+    /** The dart, in the cursor's proportions: long enough to read as a point. */
+    private val headW = 10f * density
+    private val headL = 20f * density
     private val gap = 5f * density
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    /** The halo the arrow stands on, in the accuracy circle's own colours. */
+    private val haloR = 16f * density
 
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = GOOGLE_BLUE }
+
+    /** The white rim the cursor wears over any basemap, pale or dark. */
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = AndroidColor.BLACK
+        this.color = AndroidColor.WHITE
         style = Paint.Style.STROKE
-        strokeWidth = 1.75f * density
+        strokeWidth = 2f * density
         strokeJoin = Paint.Join.ROUND
+    }
+
+    private val haloFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = HALO_FILL }
+
+    private val haloRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = HALO_RING
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
     }
 
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -711,16 +725,22 @@ internal class HeadingArrowDrawable(
     private val textWidth = if (labelled) text.measureText(label) else 0f
     private val textHeight = text.fontMetrics.let { it.descent - it.ascent }
 
-    private val widthPx = ceil(pad * 2 + headW + if (labelled) gap + textWidth else 0f).toInt()
-    private val heightPx = ceil(pad * 2 + max(headL, if (labelled) textHeight else 0f)).toInt()
+    /** The dart's centre: the halo circles it, the label clears it, and the box keeps a pad clear of both. */
+    private val cx = pad + haloR
+
+    /** Where the word starts: a gap clear of the dart's own wings at any rotation. */
+    private val labelX = cx + headW / 2f + gap
+
+    private val widthPx = ceil(maxOf(cx + haloR, labelX + textWidth) + pad).toInt()
+    private val heightPx = ceil(pad * 2 + maxOf(headL, haloR * 2, if (labelled) textHeight else 0f)).toInt()
 
     /** Fraction of the icon that sits on the coordinate: the dart's centre. */
-    val anchorU = (pad + headW / 2f) / widthPx
+    val anchorU = cx / widthPx
 
     /** The dart is centred vertically in the icon, label or no label. */
     val anchorV = 0.5f
 
-    /** The dart, in pixel offsets around (0, 0), pointing north. Built once, never rebuilt. */
+    /** The cursor, in pixel offsets around (0, 0), pointing north. Built once, never rebuilt. */
     private val dart = Path().apply {
         moveTo(0f, -headL / 2f)          // the tip
         lineTo(headW / 2f, headL / 2f)   // right wing
@@ -735,33 +755,53 @@ internal class HeadingArrowDrawable(
 
     override fun draw(canvas: Canvas) {
         val b = bounds
-        val cx = b.left + pad + headW / 2f
+        val ox = b.left + cx
         val cy = (b.top + b.bottom) / 2f
+        // The halo first and unrotated: a circle turns into itself, and the arrow
+        // rides on top of it the way the map's own accuracy circle sits under its dot.
+        canvas.drawCircle(ox, cy, haloR, haloFill)
+        canvas.drawCircle(ox, cy, haloR, haloRing)
         canvas.save()
-        canvas.rotate(bearingDeg, cx, cy)
-        canvas.translate(cx, cy)
+        canvas.rotate(bearingDeg, ox, cy)
+        canvas.translate(ox, cy)
         canvas.drawPath(dart, fill)
         canvas.drawPath(dart, ring)
         canvas.restore()
         if (labelled) {
             val metrics = text.fontMetrics
             val baseline = cy - (metrics.ascent + metrics.descent) / 2f
-            canvas.drawText(label, b.left + pad + headW + gap, baseline, text)
+            canvas.drawText(label, b.left + labelX, baseline, text)
         }
     }
 
     override fun setAlpha(alpha: Int) {
         fill.alpha = alpha
         ring.alpha = alpha
+        // The halo's translucency is part of its colour, not of the marker's state:
+        // osmdroid hands out a full 255 here, and scaling from the base keeps the
+        // accuracy circle a wash instead of turning it into a blue disc.
+        haloFill.alpha = AndroidColor.alpha(HALO_FILL) * alpha / 255
+        haloRing.alpha = AndroidColor.alpha(HALO_RING) * alpha / 255
         text.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         fill.colorFilter = colorFilter
         ring.colorFilter = colorFilter
+        haloFill.colorFilter = colorFilter
+        haloRing.colorFilter = colorFilter
         text.colorFilter = colorFilter
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    private companion object {
+        /** Google Maps' own "your location" blue, the colour of its cursor arrowhead. */
+        const val GOOGLE_BLUE = 0xFF4285F4.toInt()
+
+        /** The accuracy circle's two blues: an 18% fill under a 40% one-point rim. */
+        const val HALO_FILL = 0x2E4285F4.toInt()
+        const val HALO_RING = 0x664285F4.toInt()
+    }
 }
