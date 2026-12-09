@@ -83,6 +83,8 @@ import com.alefinot.dashboardpp.ui.map.MapStylePref
 import com.alefinot.dashboardpp.ui.map.MapStyles
 import com.alefinot.dashboardpp.ui.map.OsmdroidSetup
 import com.alefinot.dashboardpp.ui.screens.settings.SettingsLayout
+import com.alefinot.dashboardpp.ui.theme.GraphicsProfiles
+import com.alefinot.dashboardpp.ui.theme.GraphicsRuntime
 import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudBrushes
@@ -160,6 +162,20 @@ fun SettingsScreen(
     val backgroundOn by settings.backgroundEnabled
         .collectAsStateWithLifecycle(initialValue = true)
     val motionOn by settings.motionEnabled.collectAsStateWithLifecycle(initialValue = true)
+    // The graphics profile and its four forced knobs. The profile is the app's own dial
+    // (it changes nothing on the unit) and resolves in ui/theme/Graphics.kt; each knob is
+    // tri-state — the key's **absence** is the answer "follow the profile", which is what
+    // a row nobody has touched reads as. The rows below show the effective value, so they
+    // read the runtime's resolved quality rather than the store's raw rows.
+    val graphicsProfileId by settings.graphicsProfile
+        .collectAsStateWithLifecycle(initialValue = GraphicsProfiles.ID_AUTO)
+    val chosenGraphics = remember(graphicsProfileId) {
+        GraphicsProfiles.ALL.firstOrNull { it.id == graphicsProfileId } ?: GraphicsProfiles.ALL.first()
+    }
+    val gfxShadows by settings.gfxShadows.collectAsStateWithLifecycle(initialValue = null)
+    val gfxGlides by settings.gfxGlides.collectAsStateWithLifecycle(initialValue = null)
+    val gfxCharts by settings.gfxCharts.collectAsStateWithLifecycle(initialValue = null)
+    val gfxChrome by settings.gfxChrome.collectAsStateWithLifecycle(initialValue = null)
     // The start tour's flag, read the other way round from what the row shows:
     // the store holds "hidden", the owner chooses "show at startup".
     val tutorialHidden by settings.tutorialHidden
@@ -335,11 +351,69 @@ fun SettingsScreen(
             Spacer(Modifier.height(6.dp))
             // The switch moved here out of Trips & Storage (2026-11-30): page transitions
             // and animated gauges are the app's look, a fact no drive ever had to do with.
+            // MOTION stays authoritative for entrances and slides; the graphics profile
+            // below does not write `motion_enabled` and never touches this row.
             ToggleRow(
                 label = "MOTION",
                 on = motionOn,
                 toggleLabel = "motion",
             ) { on -> scope.launch { settings.setMotionEnabled(on) } }
+
+            Spacer(Modifier.height(16.dp))
+            GroupHead("GRAPHICS")
+            Spacer(Modifier.height(4.dp))
+            // The app's drawing quality (maintainer, 2026-12-09: smooth on low-end
+            // hardware without sacrificing quality on high-end). One profile answers for
+            // every surface, and the four rows under it force one cost centre each on
+            // top — the effective value is what the app draws with, profile or override,
+            // so the switch never lies about what is on screen. AUTO's note carries the
+            // one sentence the ladder needs: full quality until the frame clock says
+            // otherwise, and the rung it reached is kept across profile switches.
+            HudSelectMenu(
+                triggerLabel = chosenGraphics.label,
+                items = GraphicsProfiles.ALL,
+                label = { it.label },
+                isSelected = { it.id == chosenGraphics.id },
+                onPick = { picked -> scope.launch { settings.setGraphicsProfile(picked.id) } },
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(chosenGraphics.note, color = HudColors.TextDim, style = HudeCfgNote())
+            Spacer(Modifier.height(10.dp))
+            OverrideRow(
+                label = "GLASS EFFECTS",
+                forced = gfxShadows != null,
+                on = GraphicsRuntime.quality.shadows,
+                toggleLabel = "glass effects",
+                onToggle = { on -> scope.launch { settings.setGfxShadows(on) } },
+                onFollow = { scope.launch { settings.setGfxShadows(null) } },
+            )
+            Spacer(Modifier.height(8.dp))
+            OverrideRow(
+                label = "FIGURE GLIDE",
+                forced = gfxGlides != null,
+                on = GraphicsRuntime.quality.glides,
+                toggleLabel = "figure glide",
+                onToggle = { on -> scope.launch { settings.setGfxGlides(on) } },
+                onFollow = { scope.launch { settings.setGfxGlides(null) } },
+            )
+            Spacer(Modifier.height(8.dp))
+            OverrideRow(
+                label = "CHART DETAIL",
+                forced = gfxCharts != null,
+                on = GraphicsRuntime.quality.charts,
+                toggleLabel = "chart detail",
+                onToggle = { on -> scope.launch { settings.setGfxCharts(on) } },
+                onFollow = { scope.launch { settings.setGfxCharts(null) } },
+            )
+            Spacer(Modifier.height(8.dp))
+            OverrideRow(
+                label = "MAP WASH",
+                forced = gfxChrome != null,
+                on = GraphicsRuntime.quality.chrome,
+                toggleLabel = "map wash",
+                onToggle = { on -> scope.launch { settings.setGfxChrome(on) } },
+                onFollow = { scope.launch { settings.setGfxChrome(null) } },
+            )
         }
 
         // ── Always on ────────────────────────────────────────────────────
@@ -1221,6 +1295,54 @@ private fun ToggleRow(
             Text(label, color = HudColors.Cyan, style = HudeFormLabel())
         }
         HudToggle(on = on, label = toggleLabel, onToggle = onToggle)
+    }
+}
+
+/**
+ * One graphics knob row: a [ToggleRow] tile showing the **effective** value — the
+ * profile's, or the forced one on top of it — and, only while the knob is forced, the
+ * small dim action that hands it back to the profile.
+ *
+ * The split is deliberate. Flipping the switch always writes an explicit value: a row
+ * that shows "on" because the profile says on must not write "follow" when the owner
+ * turns it off, or the app would quietly stop drawing what the switch just claimed.
+ * FOLLOW PROFILE is the only way back to the store's null, and it appears only while a
+ * key is set — the row never offers to undo a decision that was never forced.
+ */
+@Composable
+private fun OverrideRow(
+    label: String,
+    forced: Boolean,
+    on: Boolean,
+    toggleLabel: String,
+    onToggle: (Boolean) -> Unit,
+    onFollow: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(HudRadius.RowShape)
+                .background(HudColors.Track)
+                .border(1.dp, HudColors.CardHairline, HudRadius.RowShape)
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(label, color = HudColors.Cyan, style = HudeFormLabel())
+            }
+            HudToggle(on = on, label = toggleLabel, onToggle = onToggle)
+        }
+        if (forced) {
+            Text(
+                "FOLLOW PROFILE",
+                color = HudColors.TextDim,
+                style = HudeFormLabel(),
+                modifier = Modifier
+                    .padding(top = 2.dp, start = 10.dp)
+                    .clickable(onClick = onFollow),
+            )
+        }
     }
 }
 
