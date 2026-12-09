@@ -41,10 +41,6 @@ class RunAppender(private val gapMs: Long = TripPolicy.GAP_MS) {
     /** Clock of the last accepted position; [Long.MIN_VALUE] until the first one arrives. */
     private var lastTs = Long.MIN_VALUE
 
-    /** Positions held across every run. */
-    var size = 0
-        private set
-
     /**
      * Append one position, opening a new run when the log's silence before it says the line may not
      * bridge. Rejected exactly as the map rejects it — a unit with no fix reports 0,0, which is not
@@ -62,42 +58,9 @@ class RunAppender(private val gapMs: Long = TripPolicy.GAP_MS) {
         } else {
             run.add(TrackPoint(lat, lon))
         }
-        size++
         lastTs = tsMs
     }
 
     /** The finished line: runs in file order, each with at least one position. */
     fun runs(): TrackRuns = runs.map { it.toList() }
-
-    /**
-     * Halve every run, keeping its oldest position, every other one after it, and its newest.
-     *
-     * `internal`: this is the ceiling rule of [TrackPreview], which cannot let a thumbnail grow past
-     * its budget, and the only reason a caller may want to shrink a line it is still appending to.
-     *
-     * Each run keeps its own first *and* last position. Keeping the first is what stops halving from
-     * welding two runs back together; keeping the last is what keeps the run drawn at all — a piece
-     * of a drive reduced to a single position is a dot, and a dot is below the lowest quality the
-     * card sketches at, so a drive that was halved a few times would quietly lose the pieces it
-     * paused between.
-     */
-    internal fun halve() {
-        size = 0
-        for (run in runs) {
-            if (run.size < 2) {
-                size += run.size
-                continue
-            }
-            val last = run[run.size - 1]
-            var kept = 0
-            var i = 0
-            while (i < run.size) {
-                run[kept++] = run[i]
-                i += 2
-            }
-            if (run[kept - 1] != last) run[kept++] = last
-            while (run.size > kept) run.removeAt(run.size - 1)
-            size += run.size
-        }
-    }
 }
