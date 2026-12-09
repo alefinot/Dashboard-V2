@@ -66,6 +66,7 @@ import com.alefinot.dashboardpp.ui.components.LocalEnterActive
 import com.alefinot.dashboardpp.ui.components.PageFade
 import com.alefinot.dashboardpp.ui.components.hudPressable
 import com.alefinot.dashboardpp.ui.map.MapStylePref
+import com.alefinot.dashboardpp.ui.map.OsmdroidSetup
 import com.alefinot.dashboardpp.ui.screens.settings.BleConfigGateway
 import com.alefinot.dashboardpp.ui.screens.settings.ConfigSchema
 import com.alefinot.dashboardpp.ui.screens.settings.ConfigStore
@@ -74,6 +75,9 @@ import com.alefinot.dashboardpp.viewmodel.ConnectionUiState
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import com.alefinot.dashboardpp.viewmodel.TripRow
 import com.alefinot.dashboardpp.viewmodel.TripsViewModel
+import com.alefinot.dashboardpp.ui.theme.GraphicsProfiles
+import com.alefinot.dashboardpp.ui.theme.GraphicsRuntime
+import com.alefinot.dashboardpp.ui.theme.GraphicsTierWatchDriver
 import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
@@ -219,6 +223,27 @@ fun AppShell(
     // true whenever the picker writes the store.
     val mapStyle by settings.mapStyle.collectAsStateWithLifecycle(initialValue = "")
     LaunchedEffect(mapStyle) { MapStylePref.set(mapStyle) }
+    // The graphics profile and its four forced knobs, collected here for the same reason
+    // as the two above: the shell outlives every page, and the runtime every drawing
+    // surface reads has to be true whenever the owner's rows change. The boot seed is
+    // `MainActivity.warmPreferences`; this keeps it true from the first frame on.
+    val graphicsProfile by settings.graphicsProfile
+        .collectAsStateWithLifecycle(initialValue = GraphicsProfiles.ID_AUTO)
+    val gfxShadows by settings.gfxShadows.collectAsStateWithLifecycle(initialValue = null)
+    val gfxGlides by settings.gfxGlides.collectAsStateWithLifecycle(initialValue = null)
+    val gfxCharts by settings.gfxCharts.collectAsStateWithLifecycle(initialValue = null)
+    val gfxChrome by settings.gfxChrome.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(graphicsProfile, gfxShadows, gfxGlides, gfxCharts, gfxChrome) {
+        GraphicsRuntime.setInputs(
+            graphicsProfile,
+            GraphicsProfiles.Overrides(gfxShadows, gfxGlides, gfxCharts, gfxChrome),
+        )
+    }
+    // The tile memory count and the ladder's ears, in a leaf: the resolved quality is
+    // state, and a rare adaptive step must not recompose this whole screen for it — the
+    // drawing surfaces that read it subscribe where they draw.
+    GraphicsTileMirror()
+    GraphicsTierWatchDriver(GraphicsRuntime.auto)
 
     val pager = rememberPagerState(initialPage = BarLayout.homePage, pageCount = { BarLayout.pages.size })
     // The settled page. The bar's selection and which screen is `active` both follow
@@ -688,6 +713,21 @@ fun AppShell(
             TripDetailScreen(row = row, vm = trips, onDismiss = { openTrip = null })
         }
     }
+}
+
+/**
+ * Hands the resolved graphics quality's tile memory count to osmdroid, whenever it changes.
+ *
+ * A leaf of one `LaunchedEffect` on purpose: the quality is Compose state and the AUTO
+ * ladder steps it rarely but does step it, and reading it up in [AppShell]'s body would
+ * recompose the whole screen for a cache size. osmdroid reads the count at tile-provider
+ * construction, so a live map picks the new number up with its next provider (a style
+ * apply, the next map, the next start) — see `OsmdroidSetup.applyMemoryTiles`.
+ */
+@Composable
+private fun GraphicsTileMirror() {
+    val quality = GraphicsRuntime.quality
+    LaunchedEffect(quality) { OsmdroidSetup.applyMemoryTiles(quality.memoryTiles) }
 }
 
 /**

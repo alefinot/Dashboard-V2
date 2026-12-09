@@ -1,6 +1,10 @@
 package com.alefinot.dashboardpp.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.isActive
 
 /**
  * The app's graphics quality vocabulary: what a tier means, how the owner's profile and
@@ -192,5 +196,171 @@ object GraphicsRuntime {
 
     private fun recompute() {
         _quality.value = GraphicsProfiles.apply(GraphicsProfiles.qualityFor(tier), overrides)
+    }
+}
+
+/**
+ * When the AUTO ladder may move: timestamps in, one step out.
+ *
+ * The arithmetic is the route watcher's (`ui/map/AdaptiveQuality.kt`, same floor, same
+ * warm-up, same one-step-per-window rule) with the second direction the app-wide tier
+ * needs — and the two directions are deliberately not symmetric:
+ *
+ * - **Down** is cheap to earn: two whole seconds below [LOW_FPS] after the warm-up. A
+ *   page that cannot draw is a page the owner is watching stutter, and it should not
+ *   have to stutter for long before the app answers.
+ * - **Up** is expensive to earn: five whole seconds at or above [HIGH_FPS]. A phone that
+ *   merely had one busy minute — a tile storm, a GC run, the camera moving — has not
+ *   proved it can hold the next tier; staying one rung low costs less than stepping up
+ *   onto jank the moment the evidence thins.
+ * - A **cooldown** after every step, either direction: the frames right after a change
+ *   belong to the change (a newly enabled shadow costs a beat to settle), and a ladder
+ *   that can step every second is a ladder the eye can see moving.
+ *
+ * Kept apart from the composable that feeds it — the same reasoning as
+ * [com.alefinot.dashboardpp.ui.map.FrameRateWatcher] — so the rule is tested with
+ * timestamps instead of a phone's mood.
+ */
+class TierWatcher(
+    private val lowFps: Double = LOW_FPS,
+    private val highFps: Double = HIGH_FPS,
+    private val warmupMs: Long = WARMUP_MS,
+    private val windowMs: Long = WINDOW_MS,
+    private val downStrikes: Int = DOWN_STRIKES,
+    private val upStrikes: Int = UP_STRIKES,
+    private val cooldownMs: Long = COOLDOWN_MS,
+) {
+    /** What a closed window earned. [NONE] is the common answer; a step is rare. */
+    enum class Step { NONE, DOWN, UP }
+
+    private var firstFrameNs = Long.MIN_VALUE
+    private var windowStartNs = 0L
+    private var frames = 0
+    private var slowWindows = 0
+    private var fastWindows = 0
+    private var cooldownUntilNs = 0L
+
+    /**
+     * @return the step this frame's window closed with, or [Step.NONE]. One step per
+     *   closed window, never both directions in the same window, and never inside the
+     *   cooldown — a caller can act on a non-[Step.NONE] answer without throttling itself.
+     */
+    fun onFrame(nowNs: Long): Step {
+        if (firstFrameNs == Long.MIN_VALUE) {
+            // The first callback only starts the clock: it is not a frame the page drew.
+            firstFrameNs = nowNs
+            windowStartNs = nowNs
+            frames = 0
+            return Step.NONE
+        }
+        frames++
+        val windowMsElapsed = (nowNs - windowStartNs) / NANOS_PER_MS
+        if (windowMsElapsed < windowMs) return Step.NONE
+
+        // A window that opens inside the warm-up is thrown away whole rather than measured
+        // from a moment nothing had settled yet: the app's first seconds are a splash, a
+        // map framing and an entrance, none of which is the page's drawing cost.
+        val counting = windowStartNs - firstFrameNs >= warmupMs * NANOS_PER_MS
+        val fps = frames * 1_000.0 / windowMsElapsed
+        frames = 0
+        windowStartNs = nowNs
+        if (!counting) {
+            slowWindows = 0
+            fastWindows = 0
+            return Step.NONE
+        }
+
+        // Inside the cooldown the windows are still counted, but the evidence they hold
+        // is discarded: after a step, only fresh seconds can move the ladder again.
+        if (nowNs < cooldownUntilNs) {
+            slowWindows = 0
+            fastWindows = 0
+            return Step.NONE
+        }
+
+        if (fps < lowFps) {
+            slowWindows++
+            fastWindows = 0
+        } else if (fps >= highFps) {
+            fastWindows++
+            slowWindows = 0
+        } else {
+            // Between the two thresholds is neither evidence: a page at 30 fps is holding
+            // fine and has not proved smoothness. Both runs reset.
+            slowWindows = 0
+            fastWindows = 0
+        }
+
+        if (slowWindows >= downStrikes) {
+            slowWindows = 0
+            fastWindows = 0
+            cooldownUntilNs = nowNs + cooldownMs * NANOS_PER_MS
+            return Step.DOWN
+        }
+        if (fastWindows >= upStrikes) {
+            slowWindows = 0
+            fastWindows = 0
+            cooldownUntilNs = nowNs + cooldownMs * NANOS_PER_MS
+            return Step.UP
+        }
+        return Step.NONE
+    }
+
+    companion object {
+        /** The floor the route watcher uses, and the app-wide tier's: below it, a step. */
+        const val LOW_FPS = 20.0
+
+        /** "Smooth enough to earn the next tier back" — a phone at 60 Hz clears it easily. */
+        const val HIGH_FPS = 45.0
+
+        /** The app's first seconds are not its drawing cost (same rule as the route watcher). */
+        const val WARMUP_MS = 2_000L
+
+        /** How long one FPS reading covers. */
+        const val WINDOW_MS = 1_000L
+
+        /** Consecutive slow windows before a step down (the route watcher's two). */
+        const val DOWN_STRIKES = 2
+
+        /** Consecutive fast windows before a step up — harder to earn than a step down. */
+        const val UP_STRIKES = 5
+
+        /** Silence after any step, either direction: the change itself settles first. */
+        const val COOLDOWN_MS = 10_000L
+
+        private const val NANOS_PER_MS = 1_000_000L
+    }
+}
+
+/**
+ * Feeds the shell's frame clock to the ladder while AUTO is in force.
+ *
+ * The loop reads the frame clock rather than a timer because the frame clock is what a
+ * dropped frame *is*: a slow draw delays the next callback, so a second of wall-clock
+ * with nineteen callbacks in it is a page drawing at nineteen frames per second — and a
+ * page drawing nothing at all (screen off, nothing invalidating) simply measures nothing,
+ * which is the correct reading of "no evidence either way".
+ *
+ * Dormant unless [auto]: a pinned profile is the owner's answer and the clock has nothing
+ * to add to it. Same shape as the route detail page's driver
+ * ([com.alefinot.dashboardpp.ui.map.rememberAdaptiveRouteLevel]); the two watch different
+ * things and are deliberately not merged — one steps a route's rung, this steps the
+ * app-wide tier.
+ */
+@Composable
+fun GraphicsTierWatchDriver(auto: Boolean) {
+    LaunchedEffect(auto) {
+        if (!auto) return@LaunchedEffect
+        val watcher = TierWatcher()
+        // The first callback only starts the clock: it is not a frame the page drew.
+        watcher.onFrame(withFrameNanos { it })
+        while (isActive) {
+            val frame = withFrameNanos { it }
+            when (watcher.onFrame(frame)) {
+                TierWatcher.Step.DOWN -> GraphicsRuntime.stepAuto(down = true)
+                TierWatcher.Step.UP -> GraphicsRuntime.stepAuto(down = false)
+                TierWatcher.Step.NONE -> Unit
+            }
+        }
     }
 }

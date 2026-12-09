@@ -91,6 +91,23 @@ object OsmdroidSetup {
     }
 
     /**
+     * Sets osmdroid's in-memory tile cache count (the graphics tier's `memoryTiles` knob;
+     * the library's own default is 9, verified against the 6.1.20 bytecode).
+     *
+     * The count is read at **tile-provider construction**, not per frame — osmdroid builds
+     * the cache when a provider is built — so a tier change lands on the next provider:
+     * the next style apply, the next map opened, the next app start. A live map does not
+     * resize its cache mid-drive, and that is fine: the knob's job is memory pressure on
+     * a phone that cannot afford it, and pressure is measured in tiles held, which the
+     * next provider will hold at the new count. Independent of [ensure]: the setter is a
+     * field on the global configuration, and may run before or after the base path is set.
+     */
+    fun applyMemoryTiles(count: Int) {
+        if (count <= 0) return
+        Configuration.getInstance().setCacheMapTileCount(count.coerceIn(1, Short.MAX_VALUE.toInt()).toShort())
+    }
+
+    /**
      * Empties the tile cache and reports how many bytes went with it.
      *
      * Bytes, not a tile count, because the cache is not a folder of images: osmdroid 6.1.20

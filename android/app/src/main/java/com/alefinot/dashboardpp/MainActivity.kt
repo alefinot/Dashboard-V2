@@ -16,7 +16,10 @@ import com.alefinot.dashboardpp.trips.TripRuntime
 import com.alefinot.dashboardpp.ui.components.ClearFocusOnTapOutside
 import com.alefinot.dashboardpp.ui.components.ClearFocusWhenKeyboardCloses
 import com.alefinot.dashboardpp.ui.map.MapStylePref
+import com.alefinot.dashboardpp.ui.map.OsmdroidSetup
 import com.alefinot.dashboardpp.ui.screens.DashboardRoot
+import com.alefinot.dashboardpp.ui.theme.GraphicsProfiles
+import com.alefinot.dashboardpp.ui.theme.GraphicsRuntime
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudTheme
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
@@ -143,6 +146,16 @@ class MainActivity : ComponentActivity() {
             // swap the basemap a beat later. Mirrored here, the first map a cold start shows
             // is already the ground the owner chose.
             MapStylePref.set(settings.mapStyle.first())
+            // The graphics inputs, for the same reason and by the same mechanism: the
+            // first frame composes on the owner's tier — and the tile memory count osmdroid
+            // will read at its next provider — instead of on the shipped defaults. One
+            // read for the five rows, so no frame can land between them.
+            val gfx = settings.graphicsInputs()
+            GraphicsRuntime.setInputs(
+                gfx.profile,
+                GraphicsProfiles.Overrides(gfx.shadows, gfx.glides, gfx.charts, gfx.chrome),
+            )
+            OsmdroidSetup.applyMemoryTiles(GraphicsRuntime.quality.memoryTiles)
         }
     }
 
