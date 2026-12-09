@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.alefinot.dashboardpp.trips.EnvelopeSink
 import com.alefinot.dashboardpp.trips.TrendChannel
 import com.alefinot.dashboardpp.trips.trendEnvelope
+import com.alefinot.dashboardpp.ui.theme.GraphicsRuntime
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.HudePerfLabel
 import com.alefinot.dashboardpp.ui.theme.HudePerfValue
@@ -395,10 +396,16 @@ fun TrendChartView(
     // The sink is remembered, so a pan rewrites the same arrays instead of allocating new ones; the
     // frame is the one small object this does build per step, because its tick list *is* the labels
     // the overlay below draws.
+    //
+    // The graphics tier's *chart detail* knob halves the bucket count — one bucket per two
+    // pixels instead of one per pixel. The envelope stays truthful at any bucket size (its
+    // min/max is exact per bucket, whatever the bucket stands for), so the knob only moves
+    // the path work, never the reading.
     val sink = remember { EnvelopeSink() }
-    val frame = remember(ch, state.fromSec, state.toSec, plotW) {
+    val charts = GraphicsRuntime.quality.charts
+    val frame = remember(ch, state.fromSec, state.toSec, plotW, charts) {
         val filled = if (plotW > 8f && ch.series.isPlottable && state.endSec > 0) {
-            trendEnvelope(ch.series, state.fromSec, state.toSec, plotW.toInt(), sink)
+            trendEnvelope(ch.series, state.fromSec, state.toSec, if (charts) plotW.toInt() else plotW.toInt() / 2, sink)
         } else {
             0
         }

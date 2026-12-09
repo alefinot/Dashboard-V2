@@ -270,6 +270,13 @@ object HudBrushes {
  * pixels behind the sheet, so it is not drawn here; the translucency, hairline and
  * shadow are what the page contributes over its flat black body, and they are what
  * matches on every Android version.
+ *
+ * The shadow and the inset highlight are the family's two cost centres, and they are
+ * what the graphics tier's *glass effects* knob drops: a shadow is a blur pass over
+ * every pixel under the sheet — the most expensive thing a Modifier can draw — and a
+ * wall of glass cards each paying for one is exactly what a low-end phone cannot hold.
+ * The fill, the wash and the hairline stay at every tier: flat draws, and they are
+ * what makes the card read as the page's overlay family at all.
  */
 @Composable
 fun Modifier.hudGlass(
@@ -279,24 +286,33 @@ fun Modifier.hudGlass(
     elevation: Dp = 12.dp,
     highlight: Float = 0.05f,
     wash: Brush? = null,
-): Modifier = this
-    .shadow(elevation, shape, clip = false, ambientColor = HudColors.Shadow, spotColor = HudColors.Shadow)
-    .clip(shape)
-    .background(fill)
-    .then(if (wash != null) Modifier.background(wash) else Modifier)
-    .then(
-        if (highlight > 0f) {
-            Modifier.background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = highlight),
-                    0.35f to Color.Transparent,
-                ),
-            )
-        } else {
-            Modifier
-        },
-    )
-    .border(1.dp, borderColor, shape)
+): Modifier {
+    val shadows = GraphicsRuntime.quality.shadows
+    return this
+        .then(
+            if (shadows) {
+                Modifier.shadow(elevation, shape, clip = false, ambientColor = HudColors.Shadow, spotColor = HudColors.Shadow)
+            } else {
+                Modifier
+            },
+        )
+        .clip(shape)
+        .background(fill)
+        .then(if (wash != null) Modifier.background(wash) else Modifier)
+        .then(
+            if (shadows && highlight > 0f) {
+                Modifier.background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = highlight),
+                        0.35f to Color.Transparent,
+                    ),
+                )
+            } else {
+                Modifier
+            },
+        )
+        .border(1.dp, borderColor, shape)
+}
 
 /**
  * `.card`: `rgba(22,30,46,.6)`, a 1px hairline at `rgba(255,255,255,.05)`, 8px
@@ -309,6 +325,11 @@ fun Modifier.hudGlass(
  * `.12`. There is no hover on a touch screen, so the caller decides what the
  * brightened state means (a selected row, a pressed row) and animates it on the
  * page's own 0.2s, so a change never snaps.
+ *
+ * A card has no shadow to give up (the page's own rule), so the only thing the
+ * graphics tier's *glass effects* knob takes from one is its highlight gradient, for
+ * the callers that pass it — the same gradient the overlay family draws, gated by the
+ * same knob so the two families never disagree about what "glass" means.
  */
 @Composable
 fun Modifier.hudCard(
@@ -317,20 +338,23 @@ fun Modifier.hudCard(
     borderColor: Color = HudColors.CardHairline,
     wash: Brush? = null,
     highlight: Float = 0f,
-): Modifier = this
-    .clip(shape)
-    .background(fill)
-    .then(if (wash != null) Modifier.background(wash) else Modifier)
-    .then(
-        if (highlight > 0f) {
-            Modifier.background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = highlight),
-                    0.35f to Color.Transparent,
-                ),
-            )
-        } else {
-            Modifier
-        },
-    )
-    .border(1.dp, borderColor, shape)
+): Modifier {
+    val shadows = GraphicsRuntime.quality.shadows
+    return this
+        .clip(shape)
+        .background(fill)
+        .then(if (wash != null) Modifier.background(wash) else Modifier)
+        .then(
+            if (shadows && highlight > 0f) {
+                Modifier.background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = highlight),
+                        0.35f to Color.Transparent,
+                    ),
+                )
+            } else {
+                Modifier
+            },
+        )
+        .border(1.dp, borderColor, shape)
+}

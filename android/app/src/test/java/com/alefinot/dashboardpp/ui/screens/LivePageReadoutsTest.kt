@@ -341,12 +341,16 @@ class LivePageReadoutsTest {
         )
         // The pager keeps its neighbours composed, so an ungated glide animates pages
         // nobody is looking at. Measured on the bench phone: a build with the glide and
-        // no gate rendered the idle App Settings page at sixty frames a second.
+        // no gate rendered the idle App Settings page at sixty frames a second. The
+        // graphics tier's figure-glides knob is the second gate on the same expression:
+        // a phone that cannot hold the glide gets no glide, and every figure arrives.
         assertTrue(
-            "the glide stopped being gated on the page being in view - off screen it has to " +
-                "snap, or the pager's hidden pages spend the drive animating for nobody",
-            Regex("LocalEnterActive\\.current").containsMatchIn(flow.readText()) &&
-                Regex("else snap\\(\\)").containsMatchIn(flow.readText()),
+            "the glide stopped being gated on the page being in view and on the graphics " +
+                "tier - off screen, or on a tier without glides, it has to snap, or the " +
+                "pager's hidden pages and a slow phone both spend the drive animating",
+            Regex("LocalEnterActive\\.current").containsMatchIn(glide) &&
+                Regex("GraphicsRuntime\\.quality\\.glides").containsMatchIn(glide) &&
+                Regex("else\\s*\\{?\\s*snap\\(\\)").containsMatchIn(glide),
         )
         val mapCode = codeOnly("../map/LiveRouteMap.kt")
         assertTrue(

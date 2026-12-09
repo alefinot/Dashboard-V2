@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.alefinot.dashboardpp.ui.theme.GraphicsRuntime
 import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudeCfgNote
 import com.alefinot.dashboardpp.ui.theme.hudCard
@@ -102,8 +103,19 @@ internal class MapGroundOverlay(
             canvas.drawRect(bounds, groundPaint)
             canvas.drawPath(grid, gridPaint)
         }
-        if (mapStyle.scrim > 0f) canvas.drawRect(bounds, scrimPaint)
-        if (mapStyle.vignette > 0f) canvas.drawRect(bounds, vignettePaint)
+        // The graphics tier's *map wash* knob: the scrim and the vignette are two
+        // full-screen fills — one of them a radial-gradient shader — and they are the
+        // first thing the cheap tier gives up, because they are pure atmosphere over a
+        // map whose tiles already carry the geography. The no-basemap style's ground
+        // and grid stay at every tier: they are the map's identity, not a wash.
+        //
+        // Read as plain state, not observed: osmdroid redraws the map on every tile
+        // load and every gesture, so a tier step shows up on the next draw without
+        // this overlay needing a subscription of its own.
+        if (GraphicsRuntime.quality.chrome) {
+            if (mapStyle.scrim > 0f) canvas.drawRect(bounds, scrimPaint)
+            if (mapStyle.vignette > 0f) canvas.drawRect(bounds, vignettePaint)
+        }
     }
 
     /** One pass over the geometry: the vignette's shader and, for the ground style, the grid. */

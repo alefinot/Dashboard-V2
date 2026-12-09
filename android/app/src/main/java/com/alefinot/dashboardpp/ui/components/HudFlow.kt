@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import com.alefinot.dashboardpp.ui.theme.GraphicsRuntime
 
 /**
  * A live figure that glides to its value instead of teleporting onto it.
@@ -59,10 +60,20 @@ fun flow(target: Double): Double = animateFloatAsState(
  * seconds for Compose's own animation, 14-74 for the stepper, alternating runs). The
  * numbers cannot be read at thirty hertz any better than at sixty, so the simpler driver is
  * the one that stays.
+ *
+ * The third gate is the graphics tier's *figure glides* knob: a phone that cannot hold the
+ * glide gets no glide, and every figure simply arrives. The bench above is why this is a
+ * knob and not a rewrite — the glide is cheap *when the page can afford it* — and why the
+ * knob drops the animation entirely rather than cheapening it. [HudGauge]'s arc and figure
+ * both travel through here, so one gate covers the whole family.
  */
 @Composable
 fun flowSpec(): FiniteAnimationSpec<Float> =
-    if (LocalEnterActive.current) tween(FLOW_MS, easing = LinearEasing) else snap()
+    if (LocalEnterActive.current && GraphicsRuntime.quality.glides) {
+        tween(FLOW_MS, easing = LinearEasing)
+    } else {
+        snap()
+    }
 
 /**
  * One telemetry period, and so the length of every glide.

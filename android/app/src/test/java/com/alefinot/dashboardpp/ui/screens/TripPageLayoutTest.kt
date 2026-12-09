@@ -161,11 +161,12 @@ class TripPageLayoutTest {
     fun `the plot reduces the visible window and paints its own reference points`() {
         val chart = chartSource()
         // The visibility standard's mechanism: reduce per view, into a reused sink, at one bucket per
-        // pixel — never a static polyline built once at read time.
+        // pixel — never a static polyline built once at read time. The graphics tier's chart-detail
+        // knob is the one dial on the count: half the buckets, same truthful envelope.
         assertTrue(chart.contains("trendEnvelope("))
         assertTrue("the sink is reused between pans", chart.contains("remember { EnvelopeSink() }"))
-        assertTrue("the bucket count is the plot's pixel width",
-            chart.contains("trendEnvelope(ch.series, state.fromSec, state.toSec, plotW.toInt(), sink)"))
+        assertTrue("the bucket count is the plot's pixel width, halved when the tier drops chart detail",
+            chart.contains("trendEnvelope(ch.series, state.fromSec, state.toSec, if (charts) plotW.toInt() else plotW.toInt() / 2, sink)"))
         // The reference points themselves.
         assertTrue("labelled y gridlines", chart.contains("for (v in scale.ticks)"))
         assertTrue("time labels on nice steps", chart.contains("timeTicks(state.fromSec, state.toSec"))
