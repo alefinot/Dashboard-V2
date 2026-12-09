@@ -1,5 +1,6 @@
 package com.alefinot.dashboardpp.trips
 
+import kotlin.math.cos
 import kotlin.math.roundToLong
 
 /** One position of a trip's preview shape. */
@@ -10,27 +11,24 @@ data class TrackPoint(val lat: Double, val lon: Double)
  *
  * The Trips list wants to show where a drive went without opening its detail
  * page, and the detail page's own reader parses the whole file (a 12 h trip is
- * ~43k lines), so this keeps a decimated copy instead. Every position is held
- * while the scan streams, and [points] then shares the budget out: each run
- * keeps its first and last position plus an even spread between them, and the
- * runs share the budget in proportion to their length.
- *
- * The evenness is the whole point. The rule this replaced dropped every second
- * position whenever the *total* crossed the budget, which is fair only to the
- * samples that arrive last: on a two-hour drive the earliest stretch was
- * halved over and over while later samples kept arriving, until each of its
- * runs was down to its two endpoints — and a card that draws a run as a
- * polyline renders those two endpoints as a straight chord across country the
- * drive travelled in pieces (bench, 2026-12-09: twelve log holes became
- * twelve one-kilometre chords cutting across the circuit). Halving nothing
- * until the end keeps every kept point a real position of the drive, spaced
- * evenly along the whole of it.
+ * ~43k lines), so this keeps a decimated copy instead. The decimation is
+ * **spatial**: a position survives only while it lies further than a tolerance
+ * from every position kept before it, and the tolerance climbs (doubling) for
+ * as long as the skeleton still overflows the budget. That is the shape a
+ * thumbnail can honestly draw - the drive's own geography at a resolution the
+ * tile's pixels can show - and it is the only rule that collapses a drive
+ * which drove the same road over and over: a twelve-hour demo lap left running
+ * covers 706 km of the same 5.8 km circuit (bench, 2026-12-04), and every rule
+ * that spends its budget per sample - halving, a stride, a sequential thin -
+ * spends it four points per lap, drawing the circuit as a quadrilateral.
  *
  * The shape is a [TrackRuns], not a flat list: [RunAppender] cuts it wherever
  * the log holds a hole longer than [TripPolicy.GAP_MS], because a thumbnail
- * that bridges a pause draws a road the drive never used. Decimation picks
- * from inside each run and never joins two runs, so a 43 k-row drive with six
- * pauses still gets six lines at every budget.
+ * that bridges a pause draws a road the drive never used. The skeleton picks
+ * from inside each run, pins the drive's first position, gives a drive that
+ * ended on covered ground a piece of its own for that last position, and never
+ * joins two runs, so a 43 k-row drive with six pauses still gets six lines at
+ * every budget.
  */
 class TrackPreview(
     private val maxPoints: Int = MAX_POINTS,
@@ -49,42 +47,122 @@ class TrackPreview(
     fun points(): TrackRuns = decimate(appender.runs())
 
     /**
+     * The skeleton of [runs] at [toleranceM]: position by position, keeping the
+     * ones no kept position is closer than [toleranceM] to. A run's own first
+     * and last position are kept whatever the rule says - they are the drive's
+     * ends, and the card pins its start and end dots to them. The grid of kept
+     * positions is shared by every run, so a drive that returns to ground it
+     * already covered does not draw that ground twice.
+     */
+    private fun skeletonize(runs: TrackRuns, toleranceM: Double): TrackRuns {
+        val cellDeg = toleranceM / METRES_PER_DEG
+        val kept = HashMap<Long, ArrayList<TrackPoint>>()
+        val out = ArrayList<List<TrackPoint>>(runs.size)
+        for (run in runs) {
+            val mine = ArrayList<TrackPoint>()
+            for ((i, p) in run.withIndex()) {
+                // The drive's first position is pinned: it is the green dot and the
+                // stroke out of it is the road the drive left on, never a chord.
+                val pinned = i == 0
+                if (pinned || !coveredBy(kept, p, toleranceM, cellDeg)) {
+                    val key = cellKey(p, cellDeg)
+                    kept.getOrPut(key) { ArrayList(1) }.add(p)
+                    mine.add(p)
+                }
+            }
+            out.add(mine)
+            // The drive's last position: pinned into the run while the stroke to it
+            // stays within the ladder's own coarseness, but a position that ends on
+            // ground already covered, a stroke's length away from the last kept one,
+            // would draw a line across country - so it leaves as a piece of its own,
+            // the dot the card draws at the end and nothing more.
+            val last = run[run.size - 1]
+            if (mine.isNotEmpty() && mine.last() !== last && coveredBy(kept, last, toleranceM, cellDeg)) {
+                val anchor = mine[mine.size - 1]
+                if (metresBetween(anchor, last) > 2.0 * toleranceM) {
+                    out.add(listOf(last))
+                } else {
+                    kept.getOrPut(cellKey(last, cellDeg)) { ArrayList(1) }.add(last)
+                    mine.add(last)
+                }
+            }
+        }
+        return out
+    }
+
+    /** Metres between two positions, at the latitude each of them lies on. */
+    private fun metresBetween(a: TrackPoint, b: TrackPoint): Double {
+        val dy = (a.lat - b.lat) * METRES_PER_DEG
+        val dx = (a.lon - b.lon) * METRES_PER_DEG * cos(Math.toRadians((a.lat + b.lat) / 2.0))
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+
+    /** True when a position already kept lies within [toleranceM] of [p]: the 3x3 cells around it. */
+    private fun coveredBy(
+        kept: HashMap<Long, ArrayList<TrackPoint>>,
+        p: TrackPoint,
+        toleranceM: Double,
+        cellDeg: Double,
+    ): Boolean {
+        val latCell = floorDiv(p.lat, cellDeg)
+        val lonCell = floorDiv(p.lon, cellDeg)
+        val tol2 = toleranceM * toleranceM
+        val mPerDegLon = METRES_PER_DEG * cos(Math.toRadians(p.lat))
+        for (dLat in -1..1) {
+            for (dLon in -1..1) {
+                val bucket = kept[cellKey(latCell + dLat, lonCell + dLon)] ?: continue
+                for (q in bucket) {
+                    val dy = (q.lat - p.lat) * METRES_PER_DEG
+                    val dx = (q.lon - p.lon) * mPerDegLon
+                    if (dx * dx + dy * dy <= tol2) return true
+                }
+            }
+        }
+        return false
+    }
+
+    /** The cell a position falls in; [cellDeg] is the cell's edge in degrees of latitude. */
+    private fun cellKey(p: TrackPoint, cellDeg: Double): Long =
+        cellKey(floorDiv(p.lat, cellDeg), floorDiv(p.lon, cellDeg))
+
+    /**
+     * A cell's coordinates as one key. Cell indices stay under a million in
+     * absolute value at every tolerance the ladder reaches, so the product is
+     * injective well past what a drive can produce.
+     */
+    private fun cellKey(latCell: Double, lonCell: Double): Long =
+        latCell.toLong() * 1_000_003L + lonCell.toLong()
+
+    private fun floorDiv(v: Double, edge: Double): Double = Math.floor(v / edge)
+
+    /**
      * Share [maxPoints] across [runs] by length: a run's share is proportional
      * to how much of the drive it holds, and within the run the kept positions
-     * are spread evenly from its first to its last. A run whose share rounds to
-     * one position is a dot the sketch skips, so when the budget cannot give
-     * every run two points the starved runs simply drop out — losing a piece of
-     * the drive is honest, a chord across it is not.
+     * are spread evenly from its first to its last. This is the last resort for
+     * a shape no tolerance shrinks inside the budget (a parking-lot log that
+     * doubles back on itself thousands of times): the skeleton at the coarsest
+     * tolerance, walked evenly, so every run keeps its own ends.
      */
-    private fun decimate(runs: TrackRuns): TrackRuns {
+    private fun spreadEvenly(runs: TrackRuns): TrackRuns {
         val total = runs.sumOf { it.size }
         if (total <= maxPoints) return runs
         val n = runs.size
-        // Reserve a run's own first and last (two points) while the budget can
-        // afford it, so a paused piece never vanishes; the remainder goes by
-        // length. Beyond that the budget is purely proportional.
-        val reserved = if (2L * n <= maxPoints) 2 * n else 0
-        val shares = IntArray(n) { if (reserved > 0) 2 else 0 }
-        val left = maxPoints - reserved
-        if (left > 0) {
-            // Largest-remainder apportionment: floor the proportional shares,
-            // then hand the points the flooring left over to the largest
-            // remainders, so the total lands exactly on the budget.
-            val base = IntArray(n)
-            var given = 0
-            for (i in 0 until n) {
-                base[i] = (left.toLong() * runs[i].size / total).toInt()
-                given += base[i]
-            }
-            var rest = left - given
-            val byRemainder = (0 until n).sortedByDescending { (left.toLong() * runs[it].size) % total }
-            for (i in byRemainder) {
-                if (rest == 0) break
-                base[i]++
-                rest--
-            }
-            for (i in 0 until n) shares[i] += base[i]
+        val shares = IntArray(n)
+        val left = maxPoints
+        val base = IntArray(n)
+        var given = 0
+        for (i in 0 until n) {
+            base[i] = (left.toLong() * runs[i].size / total).toInt()
+            given += base[i]
         }
+        var rest = left - given
+        val byRemainder = (0 until n).sortedByDescending { (left.toLong() * runs[it].size) % total }
+        for (i in byRemainder) {
+            if (rest == 0) break
+            base[i]++
+            rest--
+        }
+        for (i in 0 until n) shares[i] += base[i]
         val out = ArrayList<List<TrackPoint>>(n)
         for (i in 0 until n) {
             val run = runs[i]
@@ -109,25 +187,49 @@ class TrackPreview(
         return out
     }
 
+    /**
+     * The skeleton at the finest tolerance that fits the budget, and the even
+     * walk over it when no tolerance does.
+     */
+    private fun decimate(runs: TrackRuns): TrackRuns {
+        if (runs.sumOf { it.size } <= maxPoints) return runs
+        var tolerance = BASE_TOLERANCE_M
+        var skeleton = skeletonize(runs, tolerance)
+        while (skeleton.sumOf { it.size } > maxPoints && tolerance < MAX_TOLERANCE_M) {
+            tolerance *= 2.0
+            skeleton = skeletonize(runs, tolerance)
+        }
+        if (skeleton.sumOf { it.size } <= maxPoints) return skeleton
+        return spreadEvenly(skeleton)
+    }
+
     companion object {
         /**
          * The card's own ceiling: the sketch tile is 72 dp — about 200 px — and a
          * point denser than roughly one per two pixels is invisible, so more than
-         * a few hundred buys the thumbnail nothing. It is four times the old
-         * budget because the old one was shared unfairly (see the class doc), and
-         * at 512 a two-hour, 120 km drive still lands a point every ~230 m while a
-         * few-kilometre drive — the bench's usual demo laps — is kept whole. The
-         * encoded form carries deltas instead of absolutes (see [TrackPreviewCodec]),
-         * so the whole index stays around a megabyte across a folder of a hundred
-         * and ninety drives.
+         * a few hundred buys the thumbnail nothing.
          */
         const val MAX_POINTS = 512
+
+        /**
+         * The skeleton's first tolerance, in metres: above the ~15 m a one-second
+         * fix moves at town speed, so a crawl's fixes are not all kept as "new
+         * ground", and low enough that a lap driven at speed keeps its corners.
+         * It only ever climbs (doubling) while the skeleton overflows [MAX_POINTS].
+         */
+        const val BASE_TOLERANCE_M = 16.0
+
+        /** The last rung of the climb; past it the budget wins and the line is walked evenly. */
+        const val MAX_TOLERANCE_M = 512.0
+
+        /** Metres in one degree of latitude; the GPS the files carry is quoted in degrees. */
+        const val METRES_PER_DEG = 111_320.0
     }
 }
 
 /**
  * Text form of a preview track for the summary cache, stored beside the file it
- * describes. `v3` alone means "this file was scanned and has no route" — a
+ * describes. `v4` alone means "this file was scanned and has no route" — a
  * deliberate answer that keeps a fix-less drive from being re-read on every
  * list pass. A *missing* row is the one and only "not scanned yet".
  *
@@ -138,14 +240,15 @@ class TrackPreview(
  * Runs are separated by `|`, positions within a run by `;`, the two fields of
  * a position by `,`.
  *
- * Earlier versions are deliberately not decoded. `v1` — one flat list, the
- * shape that drew a straight line across every hole in the log — and `v2` —
- * runs halved until the drive's early stretches collapsed into chords across
- * country it never crossed — both read as "not scanned yet", so each card
- * rebuilds its shape once, from the file it belongs to.
+ * Earlier versions are deliberately not decoded: `v1` drew one flat polyline
+ * across every hole in the log, `v2` halved runs until the drive's early
+ * stretches collapsed into chords, `v3` decimated per sample and so spent a
+ * multi-lap drive's budget four points per lap. All three are stale answers of
+ * superseded rules, so they read as "not scanned yet" and each card rebuilds
+ * its shape once, from the file it belongs to.
  */
 object TrackPreviewCodec {
-    const val V = "v3"
+    const val V = "v4"
 
     /** One hundred-thousandths of a degree: the resolution the shape is stored at. */
     private const val MICRO = 100_000.0

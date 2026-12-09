@@ -6,17 +6,20 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
-import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * The card's square is drawn from a bounded decimation of the file, so the properties that matter
  * are that the shape never grows past its budget, that it still begins and ends where the drive
- * did, and — the one the halving rule used to break — that its kept points stay *spread along the
- * whole drive* instead of collapsing the early stretches into chords across country the drive
- * travelled in pieces. The codec has one job beyond the round trip: an empty route and a route that
- * was never scanned must not decode to the same thing, and a cached shape from a superseded version
- * must not survive, because the card would keep drawing what the old rule got wrong.
+ * did, that the line stays within its tolerance of every stretch the drive covered, and — the one
+ * no per-sample rule can hold — that driving the same road twice does not spend the budget twice:
+ * a multi-lap drive collapses to the outline of the ground it covered, once. The codec has one job
+ * beyond the round trip: an empty route and a route that was never scanned must not decode to the
+ * same thing, and a cached shape from a superseded version must not survive, because the card would
+ * keep drawing what the old rule got wrong.
  *
  * And since the shape is a [TrackRuns] — cut wherever the log held a hole — one more property is on
  * the list: neither decimation nor the round trip may weld two pieces back into one line, because
@@ -33,6 +36,27 @@ class TrackPreviewTest {
         return preview
     }
 
+    /** [laps] closed circles of ~1430 m at ~4 m a sample: a demo lap left running, in miniature. */
+    private fun laps(preview: TrackPreview, laps: Int) {
+        repeat(laps) { lap ->
+            repeat(360) { j ->
+                val a = 2.0 * Math.PI * j / 360.0
+                preview.add(
+                    (lap * 360 + j) * 1_000L,
+                    45.62 + 0.002 * sin(a),
+                    9.29 + 0.003 * cos(a) / cos(Math.toRadians(45.62)),
+                )
+            }
+        }
+    }
+
+    /** Metres between two preview positions, on the bench's latitude. */
+    private fun metresBetween(a: TrackPoint, b: TrackPoint): Double {
+        val dy = (a.lat - b.lat) * 111_320.0
+        val dx = (a.lon - b.lon) * 111_320.0 * cos(Math.toRadians(45.62))
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+
     @Test
     fun aLongDriveNeverExceedsThePointBudget() {
         val shape = drive(1_000).points()
@@ -45,76 +69,107 @@ class TrackPreviewTest {
         val n = TrackPreview.MAX_POINTS + 212
         val preview = TrackPreview()
         repeat(n) { i -> preview.add(i * 1_000L, 48.0 + i * 0.001, 11.0 + i * 0.001) }
-        val shape = preview.points().single()
-        assertEquals(48.0, shape.first().lat, 0.0)
-        assertEquals(11.0, shape.first().lon, 0.0)
-        assertEquals(48.0 + (n - 1) * 0.001, shape.last().lat, 0.0001)
-        assertEquals(11.0 + (n - 1) * 0.001, shape.last().lon, 0.0001)
+        val runs = preview.points()
+        val first = runs.first().first()
+        val last = runs.last().last()
+        assertEquals(48.0, first.lat, 0.0)
+        assertEquals(11.0, first.lon, 0.0)
+        assertEquals(48.0 + (n - 1) * 0.001, last.lat, 0.0001)
+        assertEquals(11.0 + (n - 1) * 0.001, last.lon, 0.0001)
     }
 
     /**
-     * The regression this shape exists for: on a long drive the old rule halved every second
-     * position whenever the total crossed its budget, so the earliest stretch was halved over and
-     * over while later samples kept arriving — its survivors drew chords of hundreds of metres
-     * across the middle of the route (bench, 2026-12-09). Even decimation keeps every gap between
-     * consecutive kept positions at roughly the mean stride, first gap included.
+     * The 729 km bench case in miniature (2026-12-04: twelve hours, 706 km, the same circuit a
+     * hundred and twenty times): the budget is spent on the ground the drive covered, once, so
+     * doubling the laps must not change the outline at all. Every per-sample rule - halving, a
+     * stride, a sequential thin - spends it four points per lap instead and draws the circuit as a
+     * polygon of chords.
      */
     @Test
-    fun decimationSpreadsTheKeptPointsEvenlyAlongTheWholeDrive() {
-        val n = 2_000
-        val shape = drive(n).points().single()
-        assertEquals(TrackPreview.MAX_POINTS, shape.size)
-        val kept = shape.map { (((it.lat - 48.0) / 0.0001).roundToInt()) }
-        assertEquals(0, kept.first())
-        assertEquals(n - 1, kept.last())
-        val stride = (n - 1).toDouble() / (shape.size - 1)
-        val widest = kept.zipWithNext().maxOf { (a, b) -> b - a }
+    fun repeatedLapsCollapseToTheOutlineOnce() {
+        val forty = TrackPreview()
+        laps(forty, 40)
+        val eighty = TrackPreview()
+        laps(eighty, 80)
+        val a = forty.points()
+        val b = eighty.points()
+        assertTrue("the outline must stay inside the budget", a.sumOf { it.size } <= TrackPreview.MAX_POINTS)
         assertTrue(
-            "kept positions must be evenly spread, widest gap was $widest (stride $stride)",
-            widest <= ceil(stride) + 1,
+            "80 laps drew ${b.sumOf { it.size }} points against 40 laps' ${a.sumOf { it.size }}",
+            abs(b.sumOf { it.size } - a.sumOf { it.size }) <= 2,
         )
+        assertTrue("a lap is an outline, not a dot", a.sumOf { it.size } in 20..TrackPreview.MAX_POINTS)
     }
 
     /**
-     * The budget follows the drive, not the file order: a run holding ten times the road earns
-     * roughly ten times the points, and both runs keep their own ends and their own even spread.
+     * The tolerance is the promise the card makes: every position the drive logged lies within a
+     * couple of tolerances of a drawn position, and no drawn stroke is longer than the ladder can
+     * ever make it. (Bench, 2026-12-09: the halving rule this replaced left chords of 493 m across
+     * a 6.6 km lap and of a kilometre across a 123 km one.)
      */
     @Test
-    fun aLongRunAndAShortRunShareTheBudgetByLength() {
+    fun theDrawnLineStaysWithinItsToleranceOfEveryStretch() {
         val preview = TrackPreview()
-        repeat(1_000) { i -> preview.add(i * 1_000L, 48.0 + i * 0.0001, 11.0) }
-        repeat(100) { i -> preview.add(3_600_000L + i * 1_000L, 48.0 + i * 0.0001, 11.05) }
-
-        val runs = preview.points()
-        assertEquals(2, runs.size)
-        assertTrue("the long run must earn most of the budget", runs[0].size > 5 * runs[1].size)
-        assertTrue(runs.sumOf { it.size } <= TrackPreview.MAX_POINTS)
-        val expectedLast = listOf(999, 99)
-        for ((r, run) in runs.withIndex()) {
-            assertTrue("every run keeps its own ends", run.size >= 2)
-            val kept = run.map { ((it.lat - 48.0) / 0.0001).roundToInt() }
-            assertEquals(0, kept.first())
-            assertEquals("run $r must end where the drive did", expectedLast[r], kept.last())
-            // Even spread inside the run: no gap more than a few samples wide.
-            val widest = kept.zipWithNext().maxOf { (a, b) -> b - a }
-            assertTrue("gaps must stay even, widest was $widest", widest <= 4)
+        laps(preview, 2)
+        val shape = preview.points().flatten()
+        val raw = ArrayList<TrackPoint>()
+        repeat(2 * 360) { j ->
+            val a = 2.0 * Math.PI * j / 360.0
+            raw.add(TrackPoint(45.62 + 0.002 * sin(a), 9.29 + 0.003 * cos(a) / cos(Math.toRadians(45.62))))
         }
+        var worstCoverage = 0.0
+        for (p in raw) {
+            var nearest = Double.MAX_VALUE
+            for (q in shape) nearest = min(nearest, metresBetween(p, q))
+            worstCoverage = maxOf(worstCoverage, nearest)
+        }
+        assertTrue(
+            "a logged position sat ${worstCoverage.toInt()} m from the drawn line",
+            worstCoverage <= 2.0 * TrackPreview.BASE_TOLERANCE_M,
+        )
+        var widestStroke = 0.0
+        for (run in preview.points()) {
+            for (i in 0 until run.size - 1) {
+                widestStroke = maxOf(widestStroke, metresBetween(run[i], run[i + 1]))
+            }
+        }
+        assertTrue("a drawn stroke spanned ${widestStroke.toInt()} m", widestStroke <= 40.0)
     }
 
-    /** More runs than half the budget: every run still answers as its own line, starved ones to dots. */
+    /**
+     * A drive that finishes on ground it already covered (a commute home, a lap left
+     * running to its end): the card's red dot still sits where the drive ended, but the
+     * stretch between the last kept position and it is not drawn as a stroke across the
+     * ground - it leaves as a piece of its own, which the sketch renders as the dot and
+     * nothing more.
+     */
     @Test
-    fun moreRunsThanTheBudgetLeavesEachRunItsOwnPieceAndNeverWeldsThem() {
-        val preview = TrackPreview(maxPoints = 4)
-        repeat(3) { r ->
-            repeat(10) { i -> preview.add(r * 3_600_000L + i * 1_000L, 48.0 + i * 0.0001, 11.0 + r) }
+    fun aDriveThatEndsOnCoveredGroundDotsTheEndInsteadOfStrokingAcrossIt() {
+        val preview = TrackPreview()
+        laps(preview, 2)
+        // Walk back over the last hundred samples: every one of them is ground the
+        // outline above already covered, so none of them is new.
+        repeat(100) { k ->
+            val j = 359 - k
+            val a = 2.0 * Math.PI * j / 360.0
+            preview.add(
+                (720 + k) * 1_000L,
+                45.62 + 0.002 * sin(a),
+                9.29 + 0.003 * cos(a) / cos(Math.toRadians(45.62)),
+            )
         }
         val runs = preview.points()
-        assertEquals(3, runs.size)
-        assertTrue(runs.sumOf { it.size } <= 4)
-        // A run that kept two or more positions keeps its own first and last.
-        for (run in runs.filter { it.size >= 2 }) {
-            assertEquals(48.0, run.first().lat, 0.0)
-            assertEquals(48.0 + 9 * 0.0001, run.last().lat, 0.0001)
+        assertTrue("the outline plus the end's own piece", runs.size in 2..3)
+        assertEquals("the end leaves as a dot, not a stroke", 1, runs.last().size)
+        val endAngle = 2.0 * Math.PI * 260 / 360.0
+        assertEquals(45.62 + 0.002 * sin(endAngle), runs.last().single().lat, 1e-9)
+        for (run in runs.dropLast(1)) {
+            for (i in 0 until run.size - 1) {
+                assertTrue(
+                    "a stroke crossed the covered ground: ${metresBetween(run[i], run[i + 1]).toInt()} m",
+                    metresBetween(run[i], run[i + 1]) <= 40.0,
+                )
+            }
         }
     }
 
@@ -122,7 +177,7 @@ class TrackPreviewTest {
     fun decimationKeepsADriveInsideItsBudget() {
         assertEquals(3, drive(3).points().single().size)
         val preview = TrackPreview(maxPoints = 4)
-        // Five positions into a budget of four: the shape lands on four.
+        // Five positions into a budget of four: the shape lands on four or fewer.
         repeat(5) { i -> preview.add(i * 1_000L, 48.0 + i * 0.001, 11.0) }
         assertTrue(preview.points().single().size <= 4)
     }
@@ -140,11 +195,32 @@ class TrackPreviewTest {
         assertEquals(2, runs.size)
         assertTrue(runs.all { it.size >= 2 })
         assertTrue("decimation must stay inside the budget", runs.sumOf { it.size } <= 64)
+        // Each piece keeps the drive's own ends: the first position it held and the last.
+        assertEquals(48.0, runs[0].first().lat, 0.0)
+        assertEquals(48.0 + 299 * 0.0002, runs[0].last().lat, 0.0001)
+        assertEquals(48.0, runs[1].first().lat, 0.0)
+        assertEquals(48.0 + 299 * 0.0002, runs[1].last().lat, 0.0001)
         // The cut sits where the drive's own silence was: the two runs are elsewhere from each other
         // and never joined, so the widest jump inside a run is one sample step, not the hour.
         val decoded = TrackPreviewCodec.decode(TrackPreviewCodec.encode(runs))
         assertEquals(runs, decoded)
         assertEquals(2, decoded!!.size)
+    }
+
+    /** More runs than the budget can give lines to: the pieces stay the drive's pieces. */
+    @Test
+    fun moreRunsThanTheBudgetNeverWeldsThePiecesTogether() {
+        val preview = TrackPreview(maxPoints = 4)
+        repeat(3) { r ->
+            repeat(10) { i -> preview.add(r * 3_600_000L + i * 1_000L, 48.0 + i * 0.0001, 11.0 + r) }
+        }
+        val runs = preview.points()
+        assertTrue(runs.sumOf { it.size } <= 4)
+        for (run in runs) {
+            // The source runs are a degree of longitude apart: a piece holding two of
+            // them is a weld, and refusing those is the whole shape's reason to exist.
+            assertEquals(1, run.map { it.lon }.toSet().size)
+        }
     }
 
     @Test
@@ -200,7 +276,7 @@ class TrackPreviewTest {
         // Not a preview at all: the card keeps waiting for its scan.
         assertNull(TrackPreviewCodec.decode(""))
         assertNull(TrackPreviewCodec.decode("48.0,11.0"))
-        assertNull(TrackPreviewCodec.decode("v3;48.0"))
+        assertNull(TrackPreviewCodec.decode("v4;48.0"))
     }
 
     @Test
@@ -212,10 +288,11 @@ class TrackPreviewTest {
     }
 
     @Test
-    fun aCachedHalvedShapeIsNotReadAsAPreview() {
-        // `v2` carries runs but halved them unfairly: the drive's early stretches collapsed into
-        // their two endpoints, which the card draws as chords across country it never crossed. The
-        // rows are stale answers, not previews, so they rebuild once from the file they describe.
+    fun aCachedShapeFromASupersededRuleIsNotReadAsAPreview() {
+        // `v2` halved runs until the drive's early stretches collapsed into chords, and `v3` spent
+        // a multi-lap drive's budget per sample. Both are stale answers of superseded rules, not
+        // previews, so they rebuild once from the file they describe.
         assertNull(TrackPreviewCodec.decode("v2|4563005,9288623;4563010,9288630|4562990,9288700"))
+        assertNull(TrackPreviewCodec.decode("v3|4563005,9288623;4563010,9288630"))
     }
 }
