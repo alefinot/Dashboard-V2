@@ -722,70 +722,108 @@ static void drawThickAALine(float x0, float y0, float x1, float y1,
   }
 }
 
-// Turn indicator: two solid outward arrows enclosed in a ring, all in one
-// LIGHT_ICON_SIZE square. Shown whenever either side's lamp feed is active
-// (hazards light both feeds).
+// Filled disc: the darker interior of the ringed light icons.
+static void fillIconDisc(int cx, int cy, int r, uint16_t color) {
+  for (int dy = -r; dy <= r; dy++) {
+    float dx = sqrtf((float)(r * r - dy * dy));
+    int halfW = (int)roundf(dx);
+    display.drawFastHLine(cx - halfW, cy + dy, halfW * 2 + 1, color);
+  }
+}
+
+// Turn indicator: two shorter outward arrows enclosed in a ring, all in one
+// LIGHT_ICON_SIZE square. The space between arrows and ring and the arrow
+// bodies are filled in a darker shade of the icon colour; the ring and arrow
+// outlines keep the full colour. Shown whenever either side's lamp feed is
+// active (hazards light both feeds).
 void drawTurnIndicatorIcon(int x, int y, uint16_t color) {
   int cx = x + 19, cy = y + 19;
+  uint16_t fill = blendColorWithBlack(color, 0.30f);
+  fillIconDisc(cx, cy, 17, fill);
   // Outer ring (same colour as the arrows), 2 px stroke.
   drawAACircle(display, cx, cy, 18, color);
   drawAACircle(display, cx, cy, 17, color);
-  // Left arrow: split triangle + shaft.
-  display.fillTriangle(x + 5, cy, x + 14, y + 7, x + 14, y + 31, color);
-  drawAALine(display, (float)(x + 5), (float)cy, (float)(x + 14),
-             (float)(y + 7), color);
-  drawAALine(display, (float)(x + 5), (float)cy, (float)(x + 14),
-             (float)(y + 31), color);
-  display.fillRect(x + 13, cy - 4, 5, 9, color);
+  // Left arrow: dark triangle head + shaft, bright outline.
+  display.fillTriangle(x + 7, cy, x + 15, y + 9, x + 15, y + 29, fill);
+  display.fillRect(x + 15, cy - 4, 3, 8, fill);
+  drawAALine(display, (float)(x + 7), (float)cy, (float)(x + 15),
+             (float)(y + 9), color);
+  drawAALine(display, (float)(x + 7), (float)cy, (float)(x + 15),
+             (float)(y + 29), color);
+  drawAALine(display, (float)(x + 15), (float)(y + 9), (float)(x + 15),
+             (float)(cy - 4), color);
+  drawAALine(display, (float)(x + 15), (float)(cy + 3), (float)(x + 15),
+             (float)(y + 29), color);
+  drawAALine(display, (float)(x + 15), (float)(cy - 4), (float)(x + 17),
+             (float)(cy - 4), color);
+  drawAALine(display, (float)(x + 15), (float)(cy + 3), (float)(x + 17),
+             (float)(cy + 3), color);
+  drawAALine(display, (float)(x + 17), (float)(cy - 4), (float)(x + 17),
+             (float)(cy + 3), color);
   // Right arrow (mirror around the box centre).
-  display.fillTriangle(x + 33, cy, x + 24, y + 7, x + 24, y + 31, color);
-  drawAALine(display, (float)(x + 33), (float)cy, (float)(x + 24),
-             (float)(y + 7), color);
-  drawAALine(display, (float)(x + 33), (float)cy, (float)(x + 24),
-             (float)(y + 31), color);
-  display.fillRect(x + 21, cy - 4, 5, 9, color);
+  display.fillTriangle(x + 31, cy, x + 23, y + 9, x + 23, y + 29, fill);
+  display.fillRect(x + 21, cy - 4, 3, 8, fill);
+  drawAALine(display, (float)(x + 31), (float)cy, (float)(x + 23),
+             (float)(y + 9), color);
+  drawAALine(display, (float)(x + 31), (float)cy, (float)(x + 23),
+             (float)(y + 29), color);
+  drawAALine(display, (float)(x + 23), (float)(y + 9), (float)(x + 23),
+             (float)(cy - 4), color);
+  drawAALine(display, (float)(x + 23), (float)(cy + 3), (float)(x + 23),
+             (float)(y + 29), color);
+  drawAALine(display, (float)(x + 21), (float)(cy - 4), (float)(x + 23),
+             (float)(cy - 4), color);
+  drawAALine(display, (float)(x + 21), (float)(cy + 3), (float)(x + 23),
+             (float)(cy + 3), color);
+  drawAALine(display, (float)(x + 21), (float)(cy - 4), (float)(x + 21),
+             (float)(cy + 3), color);
 }
 
-// Filled half-moon (left semicircle, flat edge vertical on the right) with AA
-// on the curved edge and the flat edge.
-static void drawHalfMoonIcon(int cx, int cy, int r, uint16_t color) {
+// Filled half-moon (left semicircle, flat edge vertical on the right): dark
+// body with a bright outline on the curved edge and the flat edge.
+static void drawHalfMoonIcon(int cx, int cy, int r, uint16_t fillColor,
+                             uint16_t outlineColor) {
   for (int dy = -r; dy <= r; dy++) {
     float dx = sqrtf((float)(r * r - dy * dy));
     int x0 = cx - (int)roundf(dx);
     if (x0 <= cx) {
-      display.drawFastHLine(x0, cy + dy, cx - x0 + 1, color);
+      display.drawFastHLine(x0, cy + dy, cx - x0 + 1, fillColor);
     }
   }
-  drawAACornerArc(display, cx, cy, r, 2, color);
-  drawAACornerArc(display, cx, cy, r, 3, color);
+  drawAACornerArc(display, cx, cy, r, 2, outlineColor);
+  drawAACornerArc(display, cx, cy, r, 3, outlineColor);
   drawAALine(display, (float)cx, (float)(cy - r), (float)cx, (float)(cy + r),
-             color);
+             outlineColor);
 }
 
 // Headlight: a half-moon lamp on the left and three thick beam rays on the
-// right, enclosed in a ring of the same colour. Low beam slants the rays
+// right, enclosed in a ring of the same colour. The space between glyph and
+// ring and the half-moon body are a darker shade of the icon colour; the ring,
+// lamp outline and rays keep the full colour. Low beam slants the rays
 // downward (green); high beam draws them level (blue). Sized to
 // LIGHT_ICON_SIZE (38 px).
 void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam) {
   int cx = x + 19, cy = y + 19;
+  uint16_t fill = blendColorWithBlack(color, 0.30f);
+  fillIconDisc(cx, cy, 17, fill);
   drawAACircle(display, cx, cy, 18, color);
   drawAACircle(display, cx, cy, 17, color);
-  // Half-moon lamp body: flat edge at x+17, curved side bulging left.
-  drawHalfMoonIcon(x + 17, cy, 9, color);
+  // Half-moon lamp body: flat edge at x+16, curved side bulging left.
+  drawHalfMoonIcon(x + 16, cy, 8, fill, color);
   if (highBeam) {
-    drawThickAALine((float)(x + 22), (float)(y + 12), (float)(x + 31),
-                    (float)(y + 12), 1, color);
-    drawThickAALine((float)(x + 22), (float)(y + 19), (float)(x + 33),
+    drawThickAALine((float)(x + 21), (float)(y + 13), (float)(x + 29),
+                    (float)(y + 13), 1, color);
+    drawThickAALine((float)(x + 21), (float)(y + 19), (float)(x + 31),
                     (float)(y + 19), 1, color);
-    drawThickAALine((float)(x + 22), (float)(y + 26), (float)(x + 31),
-                    (float)(y + 26), 1, color);
+    drawThickAALine((float)(x + 21), (float)(y + 25), (float)(x + 29),
+                    (float)(y + 25), 1, color);
   } else {
-    drawThickAALine((float)(x + 23), (float)(y + 11), (float)(x + 31),
+    drawThickAALine((float)(x + 21), (float)(y + 12), (float)(x + 29),
                     (float)(y + 17), 1, color);
-    drawThickAALine((float)(x + 23), (float)(y + 17), (float)(x + 31),
-                    (float)(y + 23), 1, color);
-    drawThickAALine((float)(x + 21), (float)(y + 23), (float)(x + 29),
-                    (float)(y + 29), 1, color);
+    drawThickAALine((float)(x + 21), (float)(y + 17), (float)(x + 29),
+                    (float)(y + 22), 1, color);
+    drawThickAALine((float)(x + 21), (float)(y + 22), (float)(x + 29),
+                    (float)(y + 27), 1, color);
   }
 }
 
