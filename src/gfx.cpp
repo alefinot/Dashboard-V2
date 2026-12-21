@@ -743,40 +743,41 @@ void drawTurnIndicatorIcon(int x, int y, uint16_t color) {
   // Outer ring (same colour as the arrows), 2 px stroke.
   drawAACircle(display, cx, cy, 18, color);
   drawAACircle(display, cx, cy, 17, color);
-  // Left arrow: dark triangle head + shaft, bright outline.
-  display.fillTriangle(x + 7, cy, x + 15, y + 9, x + 15, y + 29, fill);
-  display.fillRect(x + 15, cy - 4, 3, 8, fill);
-  drawAALine(display, (float)(x + 7), (float)cy, (float)(x + 15),
-             (float)(y + 9), color);
-  drawAALine(display, (float)(x + 7), (float)cy, (float)(x + 15),
-             (float)(y + 29), color);
-  drawAALine(display, (float)(x + 15), (float)(y + 9), (float)(x + 15),
-             (float)(cy - 4), color);
-  drawAALine(display, (float)(x + 15), (float)(cy + 3), (float)(x + 15),
-             (float)(y + 29), color);
-  drawAALine(display, (float)(x + 15), (float)(cy - 4), (float)(x + 17),
-             (float)(cy - 4), color);
-  drawAALine(display, (float)(x + 15), (float)(cy + 3), (float)(x + 17),
-             (float)(cy + 3), color);
-  drawAALine(display, (float)(x + 17), (float)(cy - 4), (float)(x + 17),
-             (float)(cy + 3), color);
+  // Left arrow: dark triangle head + stubby shaft, bright outline. Flatter
+  // than before (12 px tall, 7 px head, 3 px shaft) so it reads wider than tall.
+  display.fillTriangle(x + 8, cy, x + 15, cy - 6, x + 15, cy + 6, fill);
+  display.fillRect(x + 15, cy - 3, 3, 6, fill);
+  drawAALine(display, (float)(x + 8), (float)cy, (float)(x + 15),
+             (float)(cy - 6), color);
+  drawAALine(display, (float)(x + 8), (float)cy, (float)(x + 15),
+             (float)(cy + 6), color);
+  drawAALine(display, (float)(x + 15), (float)(cy - 6), (float)(x + 15),
+             (float)(cy - 3), color);
+  drawAALine(display, (float)(x + 15), (float)(cy + 2), (float)(x + 15),
+             (float)(cy + 6), color);
+  drawAALine(display, (float)(x + 15), (float)(cy - 3), (float)(x + 17),
+             (float)(cy - 3), color);
+  drawAALine(display, (float)(x + 15), (float)(cy + 2), (float)(x + 17),
+             (float)(cy + 2), color);
+  drawAALine(display, (float)(x + 17), (float)(cy - 3), (float)(x + 17),
+             (float)(cy + 2), color);
   // Right arrow (mirror around the box centre).
-  display.fillTriangle(x + 31, cy, x + 23, y + 9, x + 23, y + 29, fill);
-  display.fillRect(x + 21, cy - 4, 3, 8, fill);
-  drawAALine(display, (float)(x + 31), (float)cy, (float)(x + 23),
-             (float)(y + 9), color);
-  drawAALine(display, (float)(x + 31), (float)cy, (float)(x + 23),
-             (float)(y + 29), color);
-  drawAALine(display, (float)(x + 23), (float)(y + 9), (float)(x + 23),
-             (float)(cy - 4), color);
-  drawAALine(display, (float)(x + 23), (float)(cy + 3), (float)(x + 23),
-             (float)(y + 29), color);
-  drawAALine(display, (float)(x + 21), (float)(cy - 4), (float)(x + 23),
-             (float)(cy - 4), color);
-  drawAALine(display, (float)(x + 21), (float)(cy + 3), (float)(x + 23),
-             (float)(cy + 3), color);
-  drawAALine(display, (float)(x + 21), (float)(cy - 4), (float)(x + 21),
-             (float)(cy + 3), color);
+  display.fillTriangle(x + 30, cy, x + 23, cy - 6, x + 23, cy + 6, fill);
+  display.fillRect(x + 21, cy - 3, 3, 6, fill);
+  drawAALine(display, (float)(x + 30), (float)cy, (float)(x + 23),
+             (float)(cy - 6), color);
+  drawAALine(display, (float)(x + 30), (float)cy, (float)(x + 23),
+             (float)(cy + 6), color);
+  drawAALine(display, (float)(x + 23), (float)(cy - 6), (float)(x + 23),
+             (float)(cy - 3), color);
+  drawAALine(display, (float)(x + 23), (float)(cy + 2), (float)(x + 23),
+             (float)(cy + 6), color);
+  drawAALine(display, (float)(x + 21), (float)(cy - 3), (float)(x + 23),
+             (float)(cy - 3), color);
+  drawAALine(display, (float)(x + 21), (float)(cy + 2), (float)(x + 23),
+             (float)(cy + 2), color);
+  drawAALine(display, (float)(x + 21), (float)(cy - 3), (float)(x + 21),
+             (float)(cy + 2), color);
 }
 
 // Filled half-moon (left semicircle, flat edge vertical on the right): dark
