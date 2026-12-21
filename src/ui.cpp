@@ -913,12 +913,12 @@ void updateBigDisplay(const SensorSnapshot &snap) {
 
   // Turn indicator and headlight icons: vehicle light inputs (conditioned
   // lamp feeds) published in the snapshot. When their element is visible the
-  // badge is always painted, unlit included: its disc stays ghost-grey (same
-  // colour as the ghost digits, independent of SHOW_GHOST_DIGITS) so the icon
-  // spots remain on screen while off, and the ring/glyph outlines brighten
-  // when the lamp feed is active (indicator green, low beam green, high beam
-  // blue; the indicator's feed already flashes, so the icon follows the state).
-  // Both redraw only on a state change (or a full redraw), in a LIGHT_ICON_SIZE
+  // badge is always painted, unlit included: off, the badge shows in the
+  // ghost-grey colour (same grey as the ghost digits, independent of
+  // SHOW_GHOST_DIGITS) so the icon spots remain on screen; lit, it returns to
+  // the coloured look (indicator green, low beam green, high beam blue; the
+  // indicator's feed already flashes, so the icon follows the state). Both
+  // redraw only on a state change (or a full redraw), in a LIGHT_ICON_SIZE
   // (38 px) box - half the speed digit height - with the offset naming the box
   // top-left like the BLE icon.
   static int lastIndicatorState = -1;

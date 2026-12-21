@@ -732,14 +732,14 @@ static void fillIconDisc(int cx, int cy, int r, uint16_t color) {
 }
 
 // Turn indicator: two shorter outward arrows enclosed in a ring, all in one
-// LIGHT_ICON_SIZE square. The disc and arrow bodies are always filled with
-// ghost_color - the same grey as the ghost digits - regardless of
-// SHOW_GHOST_DIGITS, so the badge stays visible when unlit. When lit, the ring
-// and arrow outlines use `color`; when unlit they use a darker shade of the
-// grey so the glyph still reads.
+// LIGHT_ICON_SIZE square. When lit, the disc and arrow bodies use a darker
+// shade of the icon colour and the ring/arrow outlines use `color`. When
+// unlit, the interior turns ghost-grey (ghost_color, the same grey as the
+// ghost digits, independent of SHOW_GHOST_DIGITS) and the outlines use a
+// darker shade of the grey so the badge stays visible on screen.
 void drawTurnIndicatorIcon(int x, int y, uint16_t color, bool lit) {
   int cx = x + 19, cy = y + 19;
-  uint16_t fill = ghost_color;
+  uint16_t fill = lit ? blendColorWithBlack(color, 0.30f) : ghost_color;
   uint16_t border = lit ? color : blendColorWithBlack(ghost_color, 0.35f);
   fillIconDisc(cx, cy, 17, fill);
   // Outer ring, 2 px stroke.
@@ -800,14 +800,15 @@ static void drawHalfMoonIcon(int cx, int cy, int r, uint16_t fillColor,
 }
 
 // Headlight: a half-moon lamp on the left and three thick beam rays on the
-// right, enclosed in a ring. Like the turn indicator, the disc and half-moon
-// body stay ghost-grey (ghost_color) whether lit or not; the ring, lamp outline
-// and rays use `color` when lit and a darker shade of the grey when unlit. Low
-// beam slants the rays downward (green); high beam draws them level (blue).
-// Sized to LIGHT_ICON_SIZE (38 px).
+// right, enclosed in a ring. Like the turn indicator: when lit, the disc and
+// half-moon body use a darker shade of the icon colour and the ring, lamp
+// outline and rays use `color`; when unlit, the interior turns ghost-grey
+// (ghost_color) and the outlines a darker shade of that grey. Low beam slants
+// the rays downward (green); high beam draws them level (blue). Sized to
+// LIGHT_ICON_SIZE (38 px).
 void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam, bool lit) {
   int cx = x + 19, cy = y + 19;
-  uint16_t fill = ghost_color;
+  uint16_t fill = lit ? blendColorWithBlack(color, 0.30f) : ghost_color;
   uint16_t border = lit ? color : blendColorWithBlack(ghost_color, 0.35f);
   fillIconDisc(cx, cy, 17, fill);
   drawAACircle(display, cx, cy, 18, border);
