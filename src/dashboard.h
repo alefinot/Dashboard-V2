@@ -29,6 +29,14 @@
 // ----------------------------------------------------------------------------
 enum TimerState { READY, RUNNING, FINISHED };
 
+// Headlight icon state: off, low beam (green, rays slanted down), or high beam
+// (blue, rays level). High beam has priority when both vehicle feeds are on.
+enum HeadlightMode : uint8_t {
+  HEADLIGHT_OFF = 0,
+  HEADLIGHT_LOW = 1,
+  HEADLIGHT_HIGH = 2,
+};
+
 struct SensorSnapshot {
   float currentSpeed = 0.0f;
   float fuelLiters = 0.0f;
@@ -52,6 +60,8 @@ struct SensorSnapshot {
   bool dateValid = false;
   bool isGpsSpeedValid = false;
   int speedSourceMode = 0; // 0=Hall, 1=GPS, 2=G+H
+  bool turnSignalOn = false; // either indicator lamp feed active (debounced)
+  HeadlightMode headlightMode = HEADLIGHT_OFF;
 };
 
 class LGFX_ST7789_4 : public lgfx::LGFX_Device {
@@ -104,6 +114,12 @@ constexpr int HALL_SENSOR_PIN = 33;
 #define GNSS_UART2_RX_PIN 16 // GNSS UART2 RX (was 25 before pin-swap test)
 #define GNSS_UART2_TX_PIN 17 // GNSS UART2 TX (was 26 before pin-swap test)
 #define POWER_SENSE_PIN 4
+// Vehicle light inputs: externally conditioned 12 V feeds on the J15 spare
+// pads, active-high, internal pull-down keeps unwired lines LOW.
+#define TURN_SIGNAL_LEFT_PIN 26  // J15-1 (D26), pulsed left indicator lamp feed
+#define TURN_SIGNAL_RIGHT_PIN 21 // J15-2 (SDA), pulsed right indicator lamp feed
+#define HEADLIGHT_SENSE_PIN 22   // J15-3 (SCL), headlights / low-beam feed
+#define HIGH_BEAM_SENSE_PIN 19   // J15-4 (D19), high-beam feed
 #define BATTERY_SENSE_PIN 35
 #define TEMP_SENSE_PIN 36
 #define LIGHT_SENSOR_PIN 34
@@ -111,8 +127,8 @@ constexpr int HALL_SENSOR_PIN = 33;
 // GND, using the internal ~45k pull-up - no external parts needed. GPIO25 became
 // free when the GNSS UART moved to 16/17, and it is not a strapping pin; GPIO0,
 // GPIO2, GPIO5 (already CS_DISPLAY), MTDI/GPIO12 and MTDO/GPIO15 are, so a button
-// to GND on those can hold the chip in the wrong boot mode. GPIO26 is left free
-// as the spare for a second button.
+// to GND on those can hold the chip in the wrong boot mode. GPIO26 became free
+// when the GNSS UART moved to 16/17 and now carries the left turn-signal input.
 #define TRIP_RESET_PIN 25
 // Contact bounce window before a press or release is believed.
 #define TRIP_RESET_DEBOUNCE_MS 50
@@ -238,6 +254,10 @@ extern int OFFSET_HALL_ICON_X;
 extern int OFFSET_HALL_ICON_Y;
 extern int OFFSET_BLE_ICON_X;
 extern int OFFSET_BLE_ICON_Y;
+extern int OFFSET_INDICATOR_X;
+extern int OFFSET_INDICATOR_Y;
+extern int OFFSET_HEADLIGHT_X;
+extern int OFFSET_HEADLIGHT_Y;
 extern int OFFSET_INST_KML_X;
 extern int OFFSET_INST_KML_Y;
 extern int OFFSET_AVG_KML_X;
@@ -268,6 +288,8 @@ extern bool SHOW_ELEMENT_SPEED_UNIT;
 extern bool SHOW_ELEMENT_SIGNATURE;
 extern bool SHOW_ELEMENT_SPEED_SOURCE;
 extern bool SHOW_ELEMENT_BLE;
+extern bool SHOW_ELEMENT_INDICATOR;
+extern bool SHOW_ELEMENT_HEADLIGHT;
 extern bool SHOW_ELEMENT_TIME;
 extern bool SHOW_ELEMENT_DATE;
 extern bool SHOW_ELEMENT_ODO;
@@ -826,6 +848,8 @@ void drawStopwatchIcon(int x, int y, uint16_t color);
 void drawSatelliteIcon(int x, int y, uint16_t color);
 void drawLocationIcon(int x, int y, uint16_t color);
 void drawBleIcon(int x, int y, uint16_t color, bool filled = false);
+void drawTurnIndicatorIcon(int x, int y, uint16_t color);
+void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam);
 void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW = 0);
 
 inline int applyAlign(int anchorX, int elementW, int align) {

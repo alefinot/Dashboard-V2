@@ -911,6 +911,43 @@ void updateBigDisplay(const SensorSnapshot &snap) {
     drawDebugBox(display, bleX, bleY - 3, 21, 18);
   }
 
+  // Turn indicator and headlight icons: vehicle light inputs (conditioned
+  // lamp feeds) published in the snapshot. The indicator's feed already
+  // flashes, so the icon simply follows the state; the headlight icon paints
+  // green on low beam and blue on high beam. Both redraw only on a state change
+  // (or a full redraw), with the same 16x16 footprint as the BLE icon.
+  static bool lastIndicatorShown = false;
+  static int lastHeadlightShown = HEADLIGHT_OFF;
+  bool indicatorShown = SHOW_ELEMENT_INDICATOR && displaySnap.turnSignalOn;
+  int headlightShown = SHOW_ELEMENT_HEADLIGHT
+                           ? (int)displaySnap.headlightMode
+                           : (int)HEADLIGHT_OFF;
+
+  if (indicatorShown != lastIndicatorShown || forceDraw) {
+    lastIndicatorShown = indicatorShown;
+    int indX = BIG_CENTER_X + OFFSET_INDICATOR_X;
+    int indY = BIG_CENTER_Y + OFFSET_INDICATOR_Y;
+    display.fillRect(indX - 2, indY - 2, 20, 20, TFT_BLACK);
+    if (indicatorShown) {
+      drawTurnIndicatorIcon(indX, indY, TFT_GREEN);
+    }
+    drawDebugBox(display, indX - 2, indY - 2, 20, 20);
+  }
+
+  if (headlightShown != lastHeadlightShown || forceDraw) {
+    lastHeadlightShown = headlightShown;
+    int hlX = BIG_CENTER_X + OFFSET_HEADLIGHT_X;
+    int hlY = BIG_CENTER_Y + OFFSET_HEADLIGHT_Y;
+    display.fillRect(hlX - 2, hlY - 2, 20, 20, TFT_BLACK);
+    if (headlightShown != HEADLIGHT_OFF) {
+      bool highBeam = (headlightShown == HEADLIGHT_HIGH);
+      uint16_t lightColor =
+          highBeam ? display.color565(80, 170, 255) : (uint16_t)TFT_GREEN;
+      drawHeadlightIcon(hlX, hlY, lightColor, highBeam);
+    }
+    drawDebugBox(display, hlX - 2, hlY - 2, 20, 20);
+  }
+
   unsigned long now = millis();
   unsigned long tClock0 = now;
   // Measure DS-DIGIT_28px digit metrics once, before the time/date row uses

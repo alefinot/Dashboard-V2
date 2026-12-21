@@ -1111,6 +1111,44 @@
           "label": "Position"
         },
         {
+          "type": "element_header",
+          "id": "indicator",
+          "label": "Turn Indicator Icon"
+        },
+        {
+          "type": "section_header",
+          "label": "Turn Indicator Icon"
+        },
+        {
+          "id": "SHOW_ELEMENT_INDICATOR",
+          "label": "Visible"
+        },
+        {
+          "type": "xy",
+          "idX": "OFFSET_INDICATOR_X",
+          "idY": "OFFSET_INDICATOR_Y",
+          "label": "Position"
+        },
+        {
+          "type": "element_header",
+          "id": "headlight",
+          "label": "Headlight Icon"
+        },
+        {
+          "type": "section_header",
+          "label": "Headlight Icon"
+        },
+        {
+          "id": "SHOW_ELEMENT_HEADLIGHT",
+          "label": "Visible"
+        },
+        {
+          "type": "xy",
+          "idX": "OFFSET_HEADLIGHT_X",
+          "idY": "OFFSET_HEADLIGHT_Y",
+          "label": "Position"
+        },
+        {
           "type": "card_header",
           "label": "Weather Widget"
         },

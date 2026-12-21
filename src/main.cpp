@@ -464,6 +464,12 @@ void setup() {
   // Physical trip-reset button to GND (issue #17); the internal pull-up keeps
   // the line high when nothing is pressed.
   pinMode(TRIP_RESET_PIN, INPUT_PULLUP);
+  // Externally conditioned light inputs on the J15 spare pads: active-high, the
+  // internal pull-down keeps an unwired line LOW.
+  pinMode(TURN_SIGNAL_LEFT_PIN, INPUT_PULLDOWN);
+  pinMode(TURN_SIGNAL_RIGHT_PIN, INPUT_PULLDOWN);
+  pinMode(HEADLIGHT_SENSE_PIN, INPUT_PULLDOWN);
+  pinMode(HIGH_BEAM_SENSE_PIN, INPUT_PULLDOWN);
 
   logPrintf("display.init() start\n");
   bool initOk = display.init();

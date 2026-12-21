@@ -131,6 +131,13 @@ int OFFSET_HALL_ICON_Y = -100;
 // existing unit's values across once, so a moved or hidden icon stays put.
 int OFFSET_BLE_ICON_X = 204;
 int OFFSET_BLE_ICON_Y = -108;
+// Light icons share the BLE icon's convention: the offset names the top-left of
+// a 16x16 box relative to the big-display centre. Defaults stack the pair in
+// the free left margin, clear of the date row and the left sidebar bar.
+int OFFSET_INDICATOR_X = -226;
+int OFFSET_INDICATOR_Y = -108;
+int OFFSET_HEADLIGHT_X = -226;
+int OFFSET_HEADLIGHT_Y = -84;
 int OFFSET_INST_KML_X = 60;
 int OFFSET_INST_KML_Y = -25;
 int OFFSET_AVG_KML_X = 160;
@@ -158,6 +165,8 @@ bool SHOW_ELEMENT_SPEED_UNIT = true;
 bool SHOW_ELEMENT_SIGNATURE = true;
 bool SHOW_ELEMENT_SPEED_SOURCE = true;
 bool SHOW_ELEMENT_BLE = true;
+bool SHOW_ELEMENT_INDICATOR = true;
+bool SHOW_ELEMENT_HEADLIGHT = true;
 bool SHOW_ELEMENT_TIME = true;
 bool SHOW_ELEMENT_DATE = true;
 bool SHOW_ELEMENT_ODO = true;
@@ -756,6 +765,14 @@ static const CfgParam CFG_TABLE[] = {
 
   { &OFFSET_BLE_ICON_Y, "OFFSET_BLE_ICON_Y", "O_BLE_Y", nullptr, -4096, 4096, -108, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
+  { &OFFSET_INDICATOR_X, "OFFSET_INDICATOR_X", "O_IND_X", nullptr, -4096, 4096, -226, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+
+  { &OFFSET_INDICATOR_Y, "OFFSET_INDICATOR_Y", "O_IND_Y", nullptr, -4096, 4096, -108, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+
+  { &OFFSET_HEADLIGHT_X, "OFFSET_HEADLIGHT_X", "O_HEADL_X", nullptr, -4096, 4096, -226, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+
+  { &OFFSET_HEADLIGHT_Y, "OFFSET_HEADLIGHT_Y", "O_HEADL_Y", nullptr, -4096, 4096, -84, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+
   { &OFFSET_INST_KML_X, "OFFSET_INST_KML_X", "O_INST_X", nullptr, -4096, 4096, 60, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
   { &OFFSET_INST_KML_Y, "OFFSET_INST_KML_Y", "O_INST_Y", nullptr, -4096, 4096, -25, 0.0f, 0.0f, 0.0f, 0, CK_INT },
@@ -795,6 +812,10 @@ static const CfgParam CFG_TABLE[] = {
   { &SHOW_ELEMENT_SPEED_SOURCE, "SHOW_ELEMENT_SPEED_SOURCE", "SH_SPD_SRC", nullptr, 0, 0, 1, 0.0f, 0.0f, 0.0f, 0, CK_BOOL },
 
   { &SHOW_ELEMENT_BLE, "SHOW_ELEMENT_BLE", "SH_BLE", nullptr, 0, 0, 1, 0.0f, 0.0f, 0.0f, 0, CK_BOOL },
+
+  { &SHOW_ELEMENT_INDICATOR, "SHOW_ELEMENT_INDICATOR", "SH_IND", nullptr, 0, 0, 1, 0.0f, 0.0f, 0.0f, 0, CK_BOOL },
+
+  { &SHOW_ELEMENT_HEADLIGHT, "SHOW_ELEMENT_HEADLIGHT", "SH_HEADL", nullptr, 0, 0, 1, 0.0f, 0.0f, 0.0f, 0, CK_BOOL },
 
   { &SHOW_ELEMENT_TIME, "SHOW_ELEMENT_TIME", "SH_TIME", nullptr, 0, 0, 1, 0.0f, 0.0f, 0.0f, 0, CK_BOOL },
 

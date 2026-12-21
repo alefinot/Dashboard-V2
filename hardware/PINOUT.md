@@ -171,7 +171,7 @@ clearance - DRC remains 0 violations, 115 unconnected, 0 footprint errors.
 | `J9` speed/hall (3-pin PH, south-west) | 1 `+V` = `HALL_VCC` · 2 `SIG` = `HALL_SIG` · 3 `G` = `GND` |
 | `J8` GNSS module | 1 `SDA` = `SPARE_D21` · 2 `SCL` = `SPARE_D22` · 3 `5V` = `V5` · 4 `GND` · 5 `RX` = `GPS_TX` · 6 `TX` = `GPS_RX` |
 | `J13` debug pads (4 bare pads, top side, (51.94, **61.50**) — the 10-pad `J13`+`J15` strip lies on the mounting-hole line `y 61.50`, flush with `H3`/`H4`, `J13` continuing `J15`'s 2.54 mm row west of its `D26` pad; pin-name silks ink y 62.73→63.53, 1.47 mm from the south outline) | 1 `TX` = `DBG_TX` · 2 `RX` = `DBG_RX` · 3 `GND` · 4 `5V` = `V5` |
-| `J15` spare pads | 1 `D26` · 2 `SDA` · 3 `SCL` · 4 `D19` · 5 `D15` · 6 `GND` |
+| `J15` spare pads | 1 `D26` = `SPARE_D26` (left indicator input, `TURN_SIGNAL_LEFT_PIN`) · 2 `SDA` = `SPARE_D21` (right indicator input, `TURN_SIGNAL_RIGHT_PIN`) · 3 `SCL` = `SPARE_D22` (headlights input, `HEADLIGHT_SENSE_PIN`) · 4 `D19` = `SPARE_D19` (high beam input, `HIGH_BEAM_SENSE_PIN`) · 5 `D15` = `SPARE_D15` (spare, strapping pin) · 6 `GND`. The four light inputs take externally conditioned active-high 3.3 V signals (optocoupler module, see README *Vehicle Light Inputs*); `J15` itself carries no 3.3 V pin |
 | `JP1` hall supply | 1 `5V` = `V5` · 2 `SEL` = `HALL_VCC` · 3 `12V` = `DC_12` (jumper picks the sensor supply) |
 
 ## 6. Small parts, what each one is for

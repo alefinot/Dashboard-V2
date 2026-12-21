@@ -709,6 +709,38 @@ void drawBleIcon(int x, int y, uint16_t color, bool filled) {
   }
 }
 
+// Turn indicator: two solid outward arrows in the same 16x16 footprint as the
+// BLE icon. Shown whenever either side's lamp feed is active (hazards light
+// both feeds).
+void drawTurnIndicatorIcon(int x, int y, uint16_t color) {
+  int cy = y + 8;
+  display.fillTriangle(x, cy, x + 5, y + 3, x + 5, y + 13, color);
+  display.fillRect(x + 5, y + 7, 2, 3, color);
+  display.fillTriangle(x + 15, cy, x + 10, y + 3, x + 10, y + 13, color);
+  display.fillRect(x + 9, y + 7, 2, 3, color);
+}
+
+// Headlight: a round lamp lens on the left and three beam rays on the right.
+// Low beam slants the rays downward (green); high beam draws them level (blue).
+void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam) {
+  drawAACircle(display, x + 4, y + 8, 4, color);
+  if (highBeam) {
+    drawAALine(display, (float)(x + 9), (float)(y + 5),
+               (float)(x + 15), (float)(y + 5), color);
+    drawAALine(display, (float)(x + 9), (float)(y + 8),
+               (float)(x + 15), (float)(y + 8), color);
+    drawAALine(display, (float)(x + 9), (float)(y + 11),
+               (float)(x + 15), (float)(y + 11), color);
+  } else {
+    drawAALine(display, (float)(x + 9), (float)(y + 4),
+               (float)(x + 15), (float)(y + 8), color);
+    drawAALine(display, (float)(x + 9), (float)(y + 7),
+               (float)(x + 15), (float)(y + 11), color);
+    drawAALine(display, (float)(x + 9), (float)(y + 10),
+               (float)(x + 15), (float)(y + 14), color);
+  }
+}
+
 void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW) {
   int16_t tx1, ty1;
   uint16_t w, h;

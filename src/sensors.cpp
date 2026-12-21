@@ -2300,7 +2300,80 @@ void processOtaScreenButton() {
   ESP.restart();
 }
 
+// ----------------------------------------------------------------------------
+// Vehicle light inputs (J15 spare pads)
+// ----------------------------------------------------------------------------
+// Four externally conditioned active-high inputs: left indicator, right
+// indicator, headlights and high beam. The indicator feeds are the car's own
+// flasher output, so the icon follows the vehicle's flash rhythm; debounce only
+// strips lamp/EMI flicker (30 ms is far below a ~330-400 ms flasher phase).
+static constexpr unsigned long LIGHT_INPUT_DEBOUNCE_MS = 30;
+
+struct LightInputDebounce {
+  bool stable = false;
+  bool candidate = false;
+  unsigned long candidateSinceMs = 0;
+};
+
+// Demo mode drives the raw input levels (the indicator feeds pulse at ~1.5 Hz)
+// so the real debounce and priority logic below run unchanged on the bench.
+// 30 s cycle: 0-5 s off, 5-10 s left, 10-15 s right, 15-20 s hazard,
+// 20-25 s low beam, 25-30 s high beam.
+static bool demoLightInputLevel(int pin, unsigned long now) {
+  unsigned long phase = now % 30000UL;
+  bool lampOn = ((now / 333UL) % 2UL) == 0UL;
+  bool left = false, right = false, headlight = false, highBeam = false;
+  if (phase >= 5000UL && phase < 10000UL) {
+    left = lampOn;
+  } else if (phase >= 10000UL && phase < 15000UL) {
+    right = lampOn;
+  } else if (phase >= 15000UL && phase < 20000UL) {
+    left = lampOn;
+    right = lampOn;
+  } else if (phase >= 20000UL && phase < 25000UL) {
+    headlight = true;
+  } else if (phase >= 25000UL && phase < 30000UL) {
+    headlight = true;
+    highBeam = true;
+  }
+  if (pin == TURN_SIGNAL_LEFT_PIN) return left;
+  if (pin == TURN_SIGNAL_RIGHT_PIN) return right;
+  if (pin == HEADLIGHT_SENSE_PIN) return headlight;
+  return highBeam;
+}
+
+static bool readLightInput(int pin, unsigned long now) {
+  if (ENABLE_DEMO_MODE) return demoLightInputLevel(pin, now);
+  return digitalRead(pin) == HIGH;
+}
+
+static bool debounceLightInput(bool raw, unsigned long now,
+                               LightInputDebounce &state) {
+  if (raw == state.stable) {
+    state.candidate = raw;
+    state.candidateSinceMs = now;
+    return state.stable;
+  }
+  if (raw != state.candidate) {
+    state.candidate = raw;
+    state.candidateSinceMs = now;
+    return state.stable;
+  }
+  if (now - state.candidateSinceMs >= LIGHT_INPUT_DEBOUNCE_MS) {
+    state.stable = raw;
+    state.candidateSinceMs = now;
+  }
+  return state.stable;
+}
+
+static bool updateLightInput(int pin, unsigned long now,
+                             LightInputDebounce &state) {
+  return debounceLightInput(readLightInput(pin, now), now, state);
+}
+
 void sensorTask(void *pvParameters) {
+  static LightInputDebounce leftLightDebounce, rightLightDebounce,
+      headlightDebounce, highBeamDebounce;
   for (;;) {
     // Firmware-update quiet window: this task stops here for the whole install
     // (decision B of the BLE install plan - producers parked, the panel shows an
@@ -2343,6 +2416,19 @@ void sensorTask(void *pvParameters) {
     }
     updateAccelTimer();
     processTripResetButton();
+
+    unsigned long lightNow = millis();
+    bool leftLightOn =
+        updateLightInput(TURN_SIGNAL_LEFT_PIN, lightNow, leftLightDebounce);
+    bool rightLightOn =
+        updateLightInput(TURN_SIGNAL_RIGHT_PIN, lightNow, rightLightDebounce);
+    bool headlightOn =
+        updateLightInput(HEADLIGHT_SENSE_PIN, lightNow, headlightDebounce);
+    bool highBeamOn =
+        updateLightInput(HIGH_BEAM_SENSE_PIN, lightNow, highBeamDebounce);
+    HeadlightMode lightMode =
+        highBeamOn ? HEADLIGHT_HIGH
+                   : (headlightOn ? HEADLIGHT_LOW : HEADLIGHT_OFF);
 
     static unsigned long lastSlowRead = 0;
     static unsigned long lastVerySlowRead = 0;
@@ -2395,6 +2481,8 @@ void sensorTask(void *pvParameters) {
           fix.speedValid && (fix.satellites >= MIN_SATELLITES);
       updateSpeedSourceMode(fix);
       g_sensorData.speedSourceMode = heldSpeedSourceMode;
+      g_sensorData.turnSignalOn = leftLightOn || rightLightOn;
+      g_sensorData.headlightMode = lightMode;
       xSemaphoreGive(g_stateMutex);
     } else {
       logPrintf("SENS SKIP: state mutex busy\n");

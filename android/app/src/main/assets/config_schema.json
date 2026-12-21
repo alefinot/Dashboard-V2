@@ -2,7 +2,7 @@
  "_generated": "scripts/gen_config_schema.py - do not edit. Sources: src/config.cpp (CFG_TABLE) and scripts/config_schema_presentation.json (labels, grouping).",
  "schemaVersion": 1,
  "firmware": "2.1.6",
- "rows": 176,
+ "rows": 182,
  "groups": [
   {
    "id": "system_general",
@@ -1748,6 +1748,66 @@
        "element": {
         "id": "ble",
         "label": "Bluetooth Icon"
+       }
+      },
+      {
+       "key": "SHOW_ELEMENT_INDICATOR",
+       "kind": "bool",
+       "default": 1,
+       "label": "Visible",
+       "section": "Turn Indicator Icon",
+       "element": {
+        "id": "indicator",
+        "label": "Turn Indicator Icon"
+       }
+      },
+      {
+       "key": "OFFSET_INDICATOR_X",
+       "keyY": "OFFSET_INDICATOR_Y",
+       "kind": "xy",
+       "label": "Position",
+       "min": -4096,
+       "max": 4096,
+       "minY": -4096,
+       "maxY": 4096,
+       "default": [
+        -226,
+        -108
+       ],
+       "section": "Turn Indicator Icon",
+       "element": {
+        "id": "indicator",
+        "label": "Turn Indicator Icon"
+       }
+      },
+      {
+       "key": "SHOW_ELEMENT_HEADLIGHT",
+       "kind": "bool",
+       "default": 1,
+       "label": "Visible",
+       "section": "Headlight Icon",
+       "element": {
+        "id": "headlight",
+        "label": "Headlight Icon"
+       }
+      },
+      {
+       "key": "OFFSET_HEADLIGHT_X",
+       "keyY": "OFFSET_HEADLIGHT_Y",
+       "kind": "xy",
+       "label": "Position",
+       "min": -4096,
+       "max": 4096,
+       "minY": -4096,
+       "maxY": 4096,
+       "default": [
+        -226,
+        -84
+       ],
+       "section": "Headlight Icon",
+       "element": {
+        "id": "headlight",
+        "label": "Headlight Icon"
        }
       }
      ]
