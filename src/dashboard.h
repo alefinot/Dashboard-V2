@@ -852,8 +852,8 @@ void drawBleIcon(int x, int y, uint16_t color, bool filled = false);
 // the DS-DIGIT_120px speed digits, so the two stacked icons fill the speed's
 // height beside it.
 constexpr int LIGHT_ICON_SIZE = 38;
-void drawTurnIndicatorIcon(int x, int y, uint16_t color);
-void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam);
+void drawTurnIndicatorIcon(int x, int y, uint16_t color, bool lit);
+void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam, bool lit);
 void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW = 0);
 
 inline int applyAlign(int anchorX, int elementW, int align) {

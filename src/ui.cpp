@@ -912,40 +912,48 @@ void updateBigDisplay(const SensorSnapshot &snap) {
   }
 
   // Turn indicator and headlight icons: vehicle light inputs (conditioned
-  // lamp feeds) published in the snapshot. The indicator's feed already
-  // flashes, so the icon simply follows the state; the headlight icon paints
-  // green on low beam and blue on high beam. Both redraw only on a state change
-  // (or a full redraw), in a LIGHT_ICON_SIZE (38 px) box - half the speed
-  // digit height - with the offset naming the box top-left like the BLE icon.
-  static bool lastIndicatorShown = false;
-  static int lastHeadlightShown = HEADLIGHT_OFF;
-  bool indicatorShown = SHOW_ELEMENT_INDICATOR && displaySnap.turnSignalOn;
-  int headlightShown = SHOW_ELEMENT_HEADLIGHT
-                           ? (int)displaySnap.headlightMode
-                           : (int)HEADLIGHT_OFF;
+  // lamp feeds) published in the snapshot. When their element is visible the
+  // badge is always painted, unlit included: its disc stays ghost-grey (same
+  // colour as the ghost digits, independent of SHOW_GHOST_DIGITS) so the icon
+  // spots remain on screen while off, and the ring/glyph outlines brighten
+  // when the lamp feed is active (indicator green, low beam green, high beam
+  // blue; the indicator's feed already flashes, so the icon follows the state).
+  // Both redraw only on a state change (or a full redraw), in a LIGHT_ICON_SIZE
+  // (38 px) box - half the speed digit height - with the offset naming the box
+  // top-left like the BLE icon.
+  static int lastIndicatorState = -1;
+  static int lastHeadlightState = -1;
+  // 0 hidden, 1 visible-unlit, 2+ visible-lit (headlight: 1 off, 2 low, 3 high)
+  int indicatorState = !SHOW_ELEMENT_INDICATOR
+                           ? 0
+                           : (displaySnap.turnSignalOn ? 2 : 1);
+  int headlightState = !SHOW_ELEMENT_HEADLIGHT
+                           ? 0
+                           : (int)displaySnap.headlightMode + 1;
   const int iconErase = LIGHT_ICON_SIZE + 4;
 
-  if (indicatorShown != lastIndicatorShown || forceDraw) {
-    lastIndicatorShown = indicatorShown;
+  if (indicatorState != lastIndicatorState || forceDraw) {
+    lastIndicatorState = indicatorState;
     int indX = BIG_CENTER_X + OFFSET_INDICATOR_X;
     int indY = BIG_CENTER_Y + OFFSET_INDICATOR_Y;
     display.fillRect(indX - 2, indY - 2, iconErase, iconErase, TFT_BLACK);
-    if (indicatorShown) {
-      drawTurnIndicatorIcon(indX, indY, TFT_GREEN);
+    if (indicatorState > 0) {
+      drawTurnIndicatorIcon(indX, indY, TFT_GREEN, indicatorState == 2);
     }
     drawDebugBox(display, indX - 2, indY - 2, iconErase, iconErase);
   }
 
-  if (headlightShown != lastHeadlightShown || forceDraw) {
-    lastHeadlightShown = headlightShown;
+  if (headlightState != lastHeadlightState || forceDraw) {
+    lastHeadlightState = headlightState;
     int hlX = BIG_CENTER_X + OFFSET_HEADLIGHT_X;
     int hlY = BIG_CENTER_Y + OFFSET_HEADLIGHT_Y;
     display.fillRect(hlX - 2, hlY - 2, iconErase, iconErase, TFT_BLACK);
-    if (headlightShown != HEADLIGHT_OFF) {
-      bool highBeam = (headlightShown == HEADLIGHT_HIGH);
+    if (headlightState > 0) {
+      int mode = headlightState - 1;
+      bool highBeam = (mode == HEADLIGHT_HIGH);
       uint16_t lightColor =
           highBeam ? display.color565(80, 170, 255) : (uint16_t)TFT_GREEN;
-      drawHeadlightIcon(hlX, hlY, lightColor, highBeam);
+      drawHeadlightIcon(hlX, hlY, lightColor, highBeam, mode != HEADLIGHT_OFF);
     }
     drawDebugBox(display, hlX - 2, hlY - 2, iconErase, iconErase);
   }
