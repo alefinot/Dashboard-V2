@@ -848,6 +848,10 @@ void drawStopwatchIcon(int x, int y, uint16_t color);
 void drawSatelliteIcon(int x, int y, uint16_t color);
 void drawLocationIcon(int x, int y, uint16_t color);
 void drawBleIcon(int x, int y, uint16_t color, bool filled = false);
+// Turn indicator and headlight icon box. 38 px is half the 76 px height of
+// the DS-DIGIT_120px speed digits, so the two stacked icons fill the speed's
+// height beside it.
+constexpr int LIGHT_ICON_SIZE = 38;
 void drawTurnIndicatorIcon(int x, int y, uint16_t color);
 void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam);
 void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int fixedW = 0);

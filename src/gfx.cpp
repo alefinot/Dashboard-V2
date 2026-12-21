@@ -709,35 +709,59 @@ void drawBleIcon(int x, int y, uint16_t color, bool filled) {
   }
 }
 
-// Turn indicator: two solid outward arrows in the same 16x16 footprint as the
-// BLE icon. Shown whenever either side's lamp feed is active (hazards light
-// both feeds).
-void drawTurnIndicatorIcon(int x, int y, uint16_t color) {
-  int cy = y + 8;
-  display.fillTriangle(x, cy, x + 5, y + 3, x + 5, y + 13, color);
-  display.fillRect(x + 5, y + 7, 2, 3, color);
-  display.fillTriangle(x + 15, cy, x + 10, y + 3, x + 10, y + 13, color);
-  display.fillRect(x + 9, y + 7, 2, 3, color);
+// Thick anti-aliased line (drawn as parallel 1 px AA lines along the normal).
+static void drawThickAALine(float x0, float y0, float x1, float y1,
+                            int halfWidth, uint16_t color) {
+  float dx = x1 - x0, dy = y1 - y0;
+  float len = sqrtf(dx * dx + dy * dy);
+  if (len <= 0.001f) return;
+  float nx = -dy / len, ny = dx / len;
+  for (int i = -halfWidth; i <= halfWidth; i++) {
+    drawAALine(display, x0 + nx * i, y0 + ny * i, x1 + nx * i, y1 + ny * i,
+               color);
+  }
 }
 
-// Headlight: a round lamp lens on the left and three beam rays on the right.
-// Low beam slants the rays downward (green); high beam draws them level (blue).
+// Turn indicator: two solid outward arrows in a LIGHT_ICON_SIZE square.
+// Shown whenever either side's lamp feed is active (hazards light both feeds).
+void drawTurnIndicatorIcon(int x, int y, uint16_t color) {
+  int cy = y + 19;
+  // Left arrow: split triangle + shaft.
+  display.fillTriangle(x + 1, cy, x + 13, y + 5, x + 13, y + 33, color);
+  drawAALine(display, (float)(x + 1), (float)cy, (float)(x + 13),
+             (float)(y + 5), color);
+  drawAALine(display, (float)(x + 1), (float)cy, (float)(x + 13),
+             (float)(y + 33), color);
+  display.fillRect(x + 12, cy - 4, 6, 9, color);
+  // Right arrow (mirror around the box centre).
+  display.fillTriangle(x + 36, cy, x + 24, y + 5, x + 24, y + 33, color);
+  drawAALine(display, (float)(x + 36), (float)cy, (float)(x + 24),
+             (float)(y + 5), color);
+  drawAALine(display, (float)(x + 36), (float)cy, (float)(x + 24),
+             (float)(y + 33), color);
+  display.fillRect(x + 20, cy - 4, 6, 9, color);
+}
+
+// Headlight: a round lamp lens on the left and three thick beam rays on the
+// right. Low beam slants the rays downward (green); high beam draws them level
+// (blue). Sized to LIGHT_ICON_SIZE (38 px).
 void drawHeadlightIcon(int x, int y, uint16_t color, bool highBeam) {
-  drawAACircle(display, x + 4, y + 8, 4, color);
+  drawAACircle(display, x + 10, y + 19, 10, color);
+  drawAACircle(display, x + 10, y + 19, 9, color);
   if (highBeam) {
-    drawAALine(display, (float)(x + 9), (float)(y + 5),
-               (float)(x + 15), (float)(y + 5), color);
-    drawAALine(display, (float)(x + 9), (float)(y + 8),
-               (float)(x + 15), (float)(y + 8), color);
-    drawAALine(display, (float)(x + 9), (float)(y + 11),
-               (float)(x + 15), (float)(y + 11), color);
+    drawThickAALine((float)(x + 24), (float)(y + 10), (float)(x + 36),
+                    (float)(y + 10), 1, color);
+    drawThickAALine((float)(x + 24), (float)(y + 19), (float)(x + 36),
+                    (float)(y + 19), 1, color);
+    drawThickAALine((float)(x + 24), (float)(y + 28), (float)(x + 36),
+                    (float)(y + 28), 1, color);
   } else {
-    drawAALine(display, (float)(x + 9), (float)(y + 4),
-               (float)(x + 15), (float)(y + 8), color);
-    drawAALine(display, (float)(x + 9), (float)(y + 7),
-               (float)(x + 15), (float)(y + 11), color);
-    drawAALine(display, (float)(x + 9), (float)(y + 10),
-               (float)(x + 15), (float)(y + 14), color);
+    drawThickAALine((float)(x + 24), (float)(y + 8), (float)(x + 36),
+                    (float)(y + 18), 1, color);
+    drawThickAALine((float)(x + 24), (float)(y + 17), (float)(x + 36),
+                    (float)(y + 27), 1, color);
+    drawThickAALine((float)(x + 24), (float)(y + 26), (float)(x + 36),
+                    (float)(y + 36), 1, color);
   }
 }
 

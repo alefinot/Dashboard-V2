@@ -915,37 +915,39 @@ void updateBigDisplay(const SensorSnapshot &snap) {
   // lamp feeds) published in the snapshot. The indicator's feed already
   // flashes, so the icon simply follows the state; the headlight icon paints
   // green on low beam and blue on high beam. Both redraw only on a state change
-  // (or a full redraw), with the same 16x16 footprint as the BLE icon.
+  // (or a full redraw), in a LIGHT_ICON_SIZE (38 px) box - half the speed
+  // digit height - with the offset naming the box top-left like the BLE icon.
   static bool lastIndicatorShown = false;
   static int lastHeadlightShown = HEADLIGHT_OFF;
   bool indicatorShown = SHOW_ELEMENT_INDICATOR && displaySnap.turnSignalOn;
   int headlightShown = SHOW_ELEMENT_HEADLIGHT
                            ? (int)displaySnap.headlightMode
                            : (int)HEADLIGHT_OFF;
+  const int iconErase = LIGHT_ICON_SIZE + 4;
 
   if (indicatorShown != lastIndicatorShown || forceDraw) {
     lastIndicatorShown = indicatorShown;
     int indX = BIG_CENTER_X + OFFSET_INDICATOR_X;
     int indY = BIG_CENTER_Y + OFFSET_INDICATOR_Y;
-    display.fillRect(indX - 2, indY - 2, 20, 20, TFT_BLACK);
+    display.fillRect(indX - 2, indY - 2, iconErase, iconErase, TFT_BLACK);
     if (indicatorShown) {
       drawTurnIndicatorIcon(indX, indY, TFT_GREEN);
     }
-    drawDebugBox(display, indX - 2, indY - 2, 20, 20);
+    drawDebugBox(display, indX - 2, indY - 2, iconErase, iconErase);
   }
 
   if (headlightShown != lastHeadlightShown || forceDraw) {
     lastHeadlightShown = headlightShown;
     int hlX = BIG_CENTER_X + OFFSET_HEADLIGHT_X;
     int hlY = BIG_CENTER_Y + OFFSET_HEADLIGHT_Y;
-    display.fillRect(hlX - 2, hlY - 2, 20, 20, TFT_BLACK);
+    display.fillRect(hlX - 2, hlY - 2, iconErase, iconErase, TFT_BLACK);
     if (headlightShown != HEADLIGHT_OFF) {
       bool highBeam = (headlightShown == HEADLIGHT_HIGH);
       uint16_t lightColor =
           highBeam ? display.color565(80, 170, 255) : (uint16_t)TFT_GREEN;
       drawHeadlightIcon(hlX, hlY, lightColor, highBeam);
     }
-    drawDebugBox(display, hlX - 2, hlY - 2, 20, 20);
+    drawDebugBox(display, hlX - 2, hlY - 2, iconErase, iconErase);
   }
 
   unsigned long now = millis();
