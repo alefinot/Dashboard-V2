@@ -2480,7 +2480,12 @@ void sensorTask(void *pvParameters) {
       g_sensorData.isGpsSpeedValid =
           fix.speedValid && (fix.satellites >= MIN_SATELLITES);
       updateSpeedSourceMode(fix);
-      g_sensorData.speedSourceMode = heldSpeedSourceMode;
+      // Demo mode: cycle the displayed source badge through all three states
+      // every 5 s so HAL / GPS / G+H can be checked on the bench; real units
+      // keep following the hysteresis-held fusion decision.
+      g_sensorData.speedSourceMode =
+          ENABLE_DEMO_MODE ? (int)((millis() / 5000UL) % 3UL)
+                           : heldSpeedSourceMode;
       g_sensorData.turnSignalOn = leftLightOn || rightLightOn;
       g_sensorData.headlightMode = lightMode;
       xSemaphoreGive(g_stateMutex);

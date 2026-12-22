@@ -841,8 +841,11 @@ void drawBadge(const char *text, int offsetX, int offsetY, uint16_t color, int f
   int x = (BIG_CENTER_X + offsetX) - (badgeW / 2);
   int y = (BIG_CENTER_Y + offsetY) - (badgeH / 2);
   // The erase covers the widest badge this element can show, drawn in the same
-  // transaction as the badge so it never flashes.
+  // transaction as the badge so it never flashes. The interior is filled with
+  // a darker shade of the badge colour (same treatment as the light icons).
   display.fillRect(x - 3, y - 3, badgeW + 6, badgeH + 6, TFT_BLACK);
+  fillAARoundRect(display, x, y, badgeW, badgeH, 4,
+                  blendColorWithBlack(color, 0.30f), TFT_BLACK, TFT_BLACK);
   drawAARoundRect(display, x, y, badgeW, badgeH, 4, color);
   drawDebugBox(display, x - 3, y - 3, badgeW + 6, badgeH + 6);
   display.setTextColor(color);
