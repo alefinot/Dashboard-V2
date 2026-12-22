@@ -135,10 +135,10 @@ int OFFSET_BLE_ICON_Y = -108;
 // icon: the offset names the top-left of the glyph box relative to the
 // big-display centre. Defaults stack the pair in a column immediately left of
 // the speed digits (x 104..141, y 156..235 on the default 480x320 layout).
-int OFFSET_INDICATOR_X = -136;
-int OFFSET_INDICATOR_Y = -4;
-int OFFSET_HEADLIGHT_X = -136;
-int OFFSET_HEADLIGHT_Y = 38;
+int OFFSET_INDICATOR_X = -117;
+int OFFSET_INDICATOR_Y = 15;
+int OFFSET_HEADLIGHT_X = -117;
+int OFFSET_HEADLIGHT_Y = 57;
 int OFFSET_INST_KML_X = 60;
 int OFFSET_INST_KML_Y = -25;
 int OFFSET_AVG_KML_X = 160;
@@ -766,13 +766,13 @@ static const CfgParam CFG_TABLE[] = {
 
   { &OFFSET_BLE_ICON_Y, "OFFSET_BLE_ICON_Y", "O_BLE_Y", nullptr, -4096, 4096, -108, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
-  { &OFFSET_INDICATOR_X, "OFFSET_INDICATOR_X", "O_IND_X", nullptr, -4096, 4096, -136, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+  { &OFFSET_INDICATOR_X, "OFFSET_INDICATOR_X", "O_IND_X", nullptr, -4096, 4096, -117, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
-  { &OFFSET_INDICATOR_Y, "OFFSET_INDICATOR_Y", "O_IND_Y", nullptr, -4096, 4096, -4, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+  { &OFFSET_INDICATOR_Y, "OFFSET_INDICATOR_Y", "O_IND_Y", nullptr, -4096, 4096, 15, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
-  { &OFFSET_HEADLIGHT_X, "OFFSET_HEADLIGHT_X", "O_HEADL_X", nullptr, -4096, 4096, -136, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+  { &OFFSET_HEADLIGHT_X, "OFFSET_HEADLIGHT_X", "O_HEADL_X", nullptr, -4096, 4096, -117, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
-  { &OFFSET_HEADLIGHT_Y, "OFFSET_HEADLIGHT_Y", "O_HEADL_Y", nullptr, -4096, 4096, 38, 0.0f, 0.0f, 0.0f, 0, CK_INT },
+  { &OFFSET_HEADLIGHT_Y, "OFFSET_HEADLIGHT_Y", "O_HEADL_Y", nullptr, -4096, 4096, 57, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 
   { &OFFSET_INST_KML_X, "OFFSET_INST_KML_X", "O_INST_X", nullptr, -4096, 4096, 60, 0.0f, 0.0f, 0.0f, 0, CK_INT },
 

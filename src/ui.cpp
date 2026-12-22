@@ -919,8 +919,10 @@ void updateBigDisplay(const SensorSnapshot &snap) {
   // the coloured look (indicator green, low beam green, high beam blue; the
   // indicator's feed already flashes, so the icon follows the state). Both
   // redraw only on a state change (or a full redraw), in a LIGHT_ICON_SIZE
-  // (38 px) box - half the speed digit height - with the offset naming the box
-  // top-left like the BLE icon.
+  // (38 px) box - half the speed digit height. Unlike the BLE glyph, the offset
+  // names the icon's centre relative to BIG_CENTER, the same anchor convention
+  // the clock, speed digits, badge and weather card use, so 0/0 centres the
+  // icon on the screen.
   static int lastIndicatorState = -1;
   static int lastHeadlightState = -1;
   // 0 hidden, 1 visible-unlit, 2+ visible-lit (headlight: 1 off, 2 low, 3 high)
@@ -934,8 +936,8 @@ void updateBigDisplay(const SensorSnapshot &snap) {
 
   if (indicatorState != lastIndicatorState || forceDraw) {
     lastIndicatorState = indicatorState;
-    int indX = BIG_CENTER_X + OFFSET_INDICATOR_X;
-    int indY = BIG_CENTER_Y + OFFSET_INDICATOR_Y;
+    int indX = BIG_CENTER_X + OFFSET_INDICATOR_X - (LIGHT_ICON_SIZE / 2);
+    int indY = BIG_CENTER_Y + OFFSET_INDICATOR_Y - (LIGHT_ICON_SIZE / 2);
     display.fillRect(indX - 2, indY - 2, iconErase, iconErase, TFT_BLACK);
     if (indicatorState > 0) {
       drawTurnIndicatorIcon(indX, indY, TFT_GREEN, indicatorState == 2);
@@ -945,8 +947,8 @@ void updateBigDisplay(const SensorSnapshot &snap) {
 
   if (headlightState != lastHeadlightState || forceDraw) {
     lastHeadlightState = headlightState;
-    int hlX = BIG_CENTER_X + OFFSET_HEADLIGHT_X;
-    int hlY = BIG_CENTER_Y + OFFSET_HEADLIGHT_Y;
+    int hlX = BIG_CENTER_X + OFFSET_HEADLIGHT_X - (LIGHT_ICON_SIZE / 2);
+    int hlY = BIG_CENTER_Y + OFFSET_HEADLIGHT_Y - (LIGHT_ICON_SIZE / 2);
     display.fillRect(hlX - 2, hlY - 2, iconErase, iconErase, TFT_BLACK);
     if (headlightState > 0) {
       int mode = headlightState - 1;

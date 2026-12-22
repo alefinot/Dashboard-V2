@@ -1771,8 +1771,8 @@
        "minY": -4096,
        "maxY": 4096,
        "default": [
-        -136,
-        -4
+        -117,
+        15
        ],
        "section": "Turn Indicator Icon",
        "element": {
@@ -1801,8 +1801,8 @@
        "minY": -4096,
        "maxY": 4096,
        "default": [
-        -136,
-        38
+        -117,
+        57
        ],
        "section": "Headlight Icon",
        "element": {
