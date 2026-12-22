@@ -1786,7 +1786,7 @@ if (!vlw120Ready) {
     // Per-cell repaint. The static badge/unit column to the right is never
     // touched: each erase box stops at the cell's right edge.
     drawDsCells(display, instRun, instCells, instCellsCount, instNumAreaX, instY,
-                instStr, TFT_WHITE, INST_INT_DIGITS, SHOW_GHOST_DIGITS,
+                instStr, TFT_CYAN, INST_INT_DIGITS, SHOW_GHOST_DIGITS,
                 ghost_color, forceDraw);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
@@ -1796,16 +1796,16 @@ if (!vlw120Ready) {
       int instBadgeX = rightColInstX + (w_right_ist - badgeW_ist) / 2;
       int instBadgeY = instY - 18;
       drawAARoundRect(display, instBadgeX, instBadgeY, badgeW_ist, badgeH_ist, 2,
-                      TFT_WHITE);
+                      TFT_CYAN);
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_CYAN);
       display.setCursor(instBadgeX + 3 - badgeBx_ist,
                         instBadgeY - badgeBy_ist + 2);
       display.print("IST");
 
       int kmlInstX = rightColInstX + (w_right_ist - w_kml_unit) / 2;
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_CYAN);
       display.setCursor(kmlInstX, instY - 1);
       display.print(economyUnitLabel(UNITS_IMPERIAL));
     }
@@ -1871,7 +1871,7 @@ if (!vlw120Ready) {
     // Per-cell repaint; the static badge/unit column to the right is never
     // covered, every erase box stops at its own cell's right edge.
     drawDsCells(display, avgRun, avgCells, avgCellsCount, avgNumAreaX, avgY,
-                avgStr, TFT_WHITE, AVG_INT_DIGITS, SHOW_GHOST_DIGITS,
+                avgStr, TFT_YELLOW, AVG_INT_DIGITS, SHOW_GHOST_DIGITS,
                 ghost_color, forceDraw);
 
     // Static badge + unit: drawn once (boot / layout change), never on value
@@ -1881,15 +1881,15 @@ if (!vlw120Ready) {
       int avgBadgeX = rightColAvgX + (w_right_avg - badgeW_avg) / 2;
       int avgBadgeY = avgY - 18;
       drawAARoundRect(display, avgBadgeX, avgBadgeY, badgeW_avg, badgeH_avg, 2,
-                      TFT_WHITE);
+                      TFT_YELLOW);
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_YELLOW);
       display.setCursor(avgBadgeX + 3 - badgeBx_avg, avgBadgeY - badgeBy_avg + 2);
       display.print("AVG");
 
       int kmlAvgX = rightColAvgX + (w_right_avg - w_kml_unit_avg) / 2;
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_YELLOW);
       display.setCursor(kmlAvgX, avgY - 1);
       display.print(economyUnitLabel(UNITS_IMPERIAL));
     }
@@ -1957,7 +1957,7 @@ if (!vlw120Ready) {
     // Per-cell repaint; the static badge/unit column to the right is never
     // covered, every erase box stops at its own cell's right edge.
     drawDsCells(display, avgSpdRun, avgSpdCells, avgSpdCellsCount,
-                avgSpdNumAreaX, avgSpdY, avgSpdStr, TFT_WHITE,
+                avgSpdNumAreaX, avgSpdY, avgSpdStr, TFT_YELLOW,
                 AVG_SPEED_INT_DIGITS, SHOW_GHOST_DIGITS, ghost_color, forceDraw,
                 AVG_SPEED_DEC_DIGITS > 0 ? AVG_SPEED_INT_DIGITS : -1);
 
@@ -1967,15 +1967,15 @@ if (!vlw120Ready) {
       int rightColAvgSpdX = avgSpdNumAreaX + avgSpdCellW + 4;
       int avgSpdBadgeX = rightColAvgSpdX + (w_right_avgSpd - badgeW_avgSpd) / 2;
       int avgSpdBadgeY = avgSpdY - 18;
-      drawAARoundRect(display, avgSpdBadgeX, avgSpdBadgeY, badgeW_avgSpd, badgeH_avgSpd, 2, TFT_WHITE);
+      drawAARoundRect(display, avgSpdBadgeX, avgSpdBadgeY, badgeW_avgSpd, badgeH_avgSpd, 2, TFT_YELLOW);
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_YELLOW);
       display.setCursor(avgSpdBadgeX + 3 - badgeBx_avgSpd, avgSpdBadgeY - badgeBy_avgSpd + 2);
       display.print("AVG");
 
       int kmhAvgX = rightColAvgSpdX + (w_right_avgSpd - w_kmh_unit) / 2;
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_YELLOW);
       display.setCursor(kmhAvgX, avgSpdY - 1);
       display.print(speedUnitLabel(UNITS_IMPERIAL));
     }
@@ -2054,7 +2054,7 @@ if (!vlw120Ready) {
     // Per-cell repaint; the static badge/unit column to the right is never
     // covered, every erase box stops at its own cell's right edge.
     drawDsCells(display, maxSpdRun, maxSpdCells, maxSpdCellsCount,
-                maxSpdNumAreaX, maxSpdY, maxSpdStr, TFT_WHITE,
+                maxSpdNumAreaX, maxSpdY, maxSpdStr, TFT_MAGENTA,
                 MAX_SPEED_INT_DIGITS, SHOW_GHOST_DIGITS, ghost_color, forceDraw,
                 MAX_SPEED_DEC_DIGITS > 0 ? MAX_SPEED_INT_DIGITS : -1);
 
@@ -2064,15 +2064,15 @@ if (!vlw120Ready) {
       int rightColMaxSpdX = maxSpdNumAreaX + maxSpdCellW + 4;
       int maxSpdBadgeX = rightColMaxSpdX + (w_right_maxSpd - badgeW_maxSpd) / 2;
       int maxSpdBadgeY = maxSpdY - 18;
-      drawAARoundRect(display, maxSpdBadgeX, maxSpdBadgeY, badgeW_maxSpd, badgeH_maxSpd, 2, TFT_WHITE);
+      drawAARoundRect(display, maxSpdBadgeX, maxSpdBadgeY, badgeW_maxSpd, badgeH_maxSpd, 2, TFT_MAGENTA);
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_MAGENTA);
       display.setCursor(maxSpdBadgeX + 3 - badgeBx_maxSpd, maxSpdBadgeY - badgeBy_maxSpd + 2);
       display.print("MAX");
 
       int kmhMaxX = rightColMaxSpdX + (w_right_maxSpd - w_kmh_unit_maxSpd) / 2;
       display.loadVLWFont("/Fonts/Conthrax_SemiBold_10px.vlw");
-      display.setTextColor(TFT_WHITE);
+      display.setTextColor(TFT_MAGENTA);
       display.setCursor(kmhMaxX, maxSpdY - 1);
       display.print(speedUnitLabel(UNITS_IMPERIAL));
     }
