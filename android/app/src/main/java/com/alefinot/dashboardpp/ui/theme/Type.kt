@@ -18,9 +18,8 @@ val HudeBodyFamily = FontFamily.SansSerif
 val HudeMonoFamily = FontFamily.Monospace
 
 /**
- * The splash shown while no ESP is found — an app-owned screen, so this is the
- * one style in the file with no CSS rule behind it. The WebUI's own discovery
- * surface is `.discovery-banner`, already tokenized in HudTokens.
+ * The startup screen's wordmark — an app-owned screen, so this is the one
+ * style in the file with no CSS rule behind it.
  */
 val HudeSplash = TextStyle(
     fontFamily = HudeDisplayFamily,

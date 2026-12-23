@@ -7,6 +7,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.alefinot.dashboardpp.service.TripLogService
@@ -18,17 +29,43 @@ import com.alefinot.dashboardpp.ui.components.ClearFocusWhenKeyboardCloses
 import com.alefinot.dashboardpp.ui.map.MapStylePref
 import com.alefinot.dashboardpp.ui.map.OsmdroidSetup
 import com.alefinot.dashboardpp.ui.screens.DashboardRoot
+import com.alefinot.dashboardpp.ui.screens.StartupScreen
 import com.alefinot.dashboardpp.ui.theme.GraphicsProfiles
 import com.alefinot.dashboardpp.ui.theme.GraphicsRuntime
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudTheme
 import com.alefinot.dashboardpp.viewmodel.ConnectionViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * The startup gate. [warmPreferences] sets it when the preferences have
+     * landed; the startup screen stays up until then (and for a minimum beat
+     * either way), so the first frame of the shell is drawn on the owner's
+     * choices rather than on the shipped defaults. A plain Compose state
+     * object, written on the main dispatcher by [warmPreferences], read by
+     * the `setContent` gate below.
+     */
+    private val preferencesWarmed = mutableStateOf(false)
+
+    companion object {
+        /** The startup screen's floor: a warm that finishes instantly still reads as a splash. */
+        private const val STARTUP_MIN_VISIBLE_MS = 900L
+
+        /**
+         * The ceiling on waiting for the warm. The warm is meant to be quick, but
+         * a stall in it must not trap the owner on the startup screen: past this
+         * the shell composes on the defaults, exactly as it did before the gate.
+         */
+        private const val STARTUP_MAX_WAIT_MS = 4_000L
+
+        private const val STARTUP_POLL_MS = 50L
+    }
 
     /**
      * The dialer, from the Application (2026-11-26, background link plan §2).
@@ -69,15 +106,42 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestPermissionsIfNeeded()
         warmPreferences()
+        val versionName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull()
         setContent {
             HudTheme {
-                // One rule for every text field in the app, both halves of it at the
-                // window: Back closes the keyboard and the field lets go of focus at
-                // the same moment, and a tap anywhere outside the field being typed
-                // into closes the keyboard the same way.
-                ClearFocusWhenKeyboardCloses()
-                ClearFocusOnTapOutside {
-                    DashboardRoot(this, vm)
+                // The startup screen: up until the preferences have warmed and a
+                // minimum beat has passed, then faded away over the shell, which
+                // composes only once the gate lifts. The shell's first frame is
+                // therefore drawn on the owner's choices, not on the defaults the
+                // warm races against when the shell composes straight away.
+                var showStartup by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    delay(STARTUP_MIN_VISIBLE_MS)
+                    val deadline = System.currentTimeMillis() + STARTUP_MAX_WAIT_MS
+                    while (!preferencesWarmed.value && System.currentTimeMillis() < deadline) {
+                        delay(STARTUP_POLL_MS)
+                    }
+                    showStartup = false
+                }
+                if (!showStartup) {
+                    // One rule for every text field in the app, both halves of it
+                    // at the window: Back closes the keyboard and the field lets
+                    // go of focus at the same moment, and a tap anywhere outside
+                    // the field being typed into closes the keyboard the same way.
+                    ClearFocusWhenKeyboardCloses()
+                    ClearFocusOnTapOutside {
+                        DashboardRoot(this, vm)
+                    }
+                }
+                AnimatedVisibility(
+                    visible = showStartup,
+                    enter = fadeIn(tween(if (HudMotion.enabled) HudMotion.ENTRANCE_MS else 0)),
+                    exit = fadeOut(tween(if (HudMotion.enabled) HudMotion.ENTRANCE_MS else 0)),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    StartupScreen(versionName)
                 }
             }
         }
@@ -156,6 +220,9 @@ class MainActivity : ComponentActivity() {
                 GraphicsProfiles.Overrides(gfx.shadows, gfx.glides, gfx.charts, gfx.chrome),
             )
             OsmdroidSetup.applyMemoryTiles(GraphicsRuntime.quality.memoryTiles)
+            // The startup gate lifts here: everything the first frame reads has
+            // landed, so the shell composes on the owner's choices.
+            preferencesWarmed.value = true
         }
     }
 
