@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,9 +34,9 @@ import com.alefinot.dashboardpp.ui.theme.HudeSplash
  *
  * The furniture is the app's own: the gauge from the launcher's family
  * (`ic_splash`, the same dial scaled up for a maskless surface) and the
- * wordmark in [HudeSplash] filled with the `h2` gradient, over a loading bar.
- * Nothing else: no subtitle, no version line — the screen is the logo, the
- * title, and the bar.
+ * wordmark in [HudeSplash] filled with the `h2` gradient.
+ * Nothing else: no subtitle, no version line, no loading bar — the screen is
+ * the logo and the title.
  */
 @Composable
 fun StartupScreen() {
@@ -62,11 +60,7 @@ fun StartupScreen() {
                 style = HudeSplash.copy(brush = HudBrushes.title),
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(24.dp))
-            LinearProgressIndicator(
-                color = HudColors.Cyan,
-                modifier = Modifier.width(160.dp),
-            )
+
         }
     }
 }
