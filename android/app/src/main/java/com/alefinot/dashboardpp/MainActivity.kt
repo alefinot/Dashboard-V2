@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         /** The startup screen's floor: a warm that finishes instantly still reads as a splash. */
-        private const val STARTUP_MIN_VISIBLE_MS = 900L
+        private const val STARTUP_MIN_VISIBLE_MS = 1_900L
 
         /**
          * The ceiling on waiting for the warm. The warm is meant to be quick, but
@@ -106,9 +106,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestPermissionsIfNeeded()
         warmPreferences()
-        val versionName = runCatching {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull()
         setContent {
             HudTheme {
                 // The startup screen: up until the preferences have warmed and a
@@ -141,7 +138,7 @@ class MainActivity : ComponentActivity() {
                     exit = fadeOut(tween(if (HudMotion.enabled) HudMotion.ENTRANCE_MS else 0)),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    StartupScreen(versionName)
+                    StartupScreen()
                 }
             }
         }
