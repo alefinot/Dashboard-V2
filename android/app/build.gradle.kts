@@ -12,7 +12,7 @@ android {
         applicationId = "com.alefinot.dashboardpp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 256
+        versionCode = 257
         versionName = "2.1.6"
     }
 
@@ -53,6 +53,13 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.datastore:datastore-preferences:1.1.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+
+    // Installs a baseline profile (baseline-prof.txt) into the runtime at first
+    // launch when one is packaged; a no-op until a profile is generated. Capture
+    // needs API 33+ (or a rooted API 28+ device), so the Mi 9 Lite bench phone
+    // (API 29) cannot generate one — generate on a newer device and commit the
+    // result under src/main/generated/baselineProfiles.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     // The one HTTP client in the app, and it belongs to weather/: a unit has no radio of
     // its own, so the phone asks Open-Meteo for the forecast and the place-name services

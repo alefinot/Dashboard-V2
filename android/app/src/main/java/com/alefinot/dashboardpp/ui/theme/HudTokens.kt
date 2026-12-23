@@ -215,27 +215,27 @@ object HudMotion {
  */
 object HudBrushes {
     /** `button` - the default action, `linear-gradient(135deg, rgba(0,229,255,.15), rgba(41,121,255,.25))`. */
-    fun button(): Brush = Brush.linearGradient(
-        listOf(Color(0x2600E5FF), Color(0x402979FF)),
-    )
+    val button: Brush by lazy {
+        Brush.linearGradient(listOf(Color(0x2600E5FF), Color(0x402979FF)))
+    }
 
     /** `button:hover` - the brightened state, and the one a touch press uses. */
-    fun buttonActive(): Brush = Brush.linearGradient(
-        listOf(Color(0x4D00E5FF), Color(0x732979FF)),
-    )
+    val buttonActive: Brush by lazy {
+        Brush.linearGradient(listOf(Color(0x4D00E5FF), Color(0x732979FF)))
+    }
 
     /** `.btn-secondary` - a flat fill, `rgba(30,41,59,.7)`, not a gradient. */
     val secondary = Color(0xB31E293B)
 
     /** `.btn-warning`. */
-    fun warning(): Brush = Brush.linearGradient(
-        listOf(Color(0x33FF9100), Color(0x4DD84315)),
-    )
+    val warning: Brush by lazy {
+        Brush.linearGradient(listOf(Color(0x33FF9100), Color(0x4DD84315)))
+    }
 
     /** `.btn-danger`. */
-    fun danger(): Brush = Brush.linearGradient(
-        listOf(Color(0x33FF1744), Color(0x4CC62828)),
-    )
+    val danger: Brush by lazy {
+        Brush.linearGradient(listOf(Color(0x33FF1744), Color(0x4CC62828)))
+    }
 
     /**
      * `h2`: `background: linear-gradient(135deg, #ffffff 30%, #00e5ff)` with

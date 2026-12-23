@@ -428,9 +428,8 @@ class TripsViewModel(app: Application) : AndroidViewModel(app) {
      * that yields no readable row at all — a revoked grant or a truncated file still shows the
      * figures the list knew, exactly as it did before, instead of claiming the drive is gone.
      */
-    suspend fun detail(row: TripRow): TripDetail? = withContext(Dispatchers.IO) {
-        TripDetailReader.read(row.file, row.summary)
-    }
+    suspend fun detail(row: TripRow): TripDetail? =
+        TripDetailReader.readAsync(row.file, row.summary)
 
     fun delete(row: TripRow) {
         scope.launch(Dispatchers.IO) {

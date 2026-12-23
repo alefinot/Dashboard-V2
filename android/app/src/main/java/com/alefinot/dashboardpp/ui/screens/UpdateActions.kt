@@ -140,7 +140,7 @@ internal fun UpdateWideBar(
             )
             .clip(shape)
             .then(
-                if (highlight) Modifier.background(HudBrushes.button())
+                if (highlight) Modifier.background(HudBrushes.button)
                 else Modifier.background(HudColors.Field),
             )
             .border(1.dp, if (highlight) HudColors.CyanDim else HudColors.Hairline, shape)

@@ -43,6 +43,7 @@ import com.alefinot.dashboardpp.ui.components.HudGlyphLedger
 import com.alefinot.dashboardpp.ui.components.HudStateChip
 import com.alefinot.dashboardpp.ui.components.LocalEnterActive
 import com.alefinot.dashboardpp.ui.components.flow
+import com.alefinot.dashboardpp.ui.components.formatFixed
 import com.alefinot.dashboardpp.ui.components.hudDuration
 import com.alefinot.dashboardpp.ui.components.rememberHoldToAct
 import com.alefinot.dashboardpp.ui.theme.HudColors
@@ -795,8 +796,7 @@ private fun sourceLabel(src: Int): String = when (src) {
     else -> "SRC$src"
 }
 
-private fun fmt(value: Double, places: Int = 1): String =
-    String.format(java.util.Locale.US, "%.${places}f", value)
+private fun fmt(value: Double, places: Int = 1): String = formatFixed(value, places)
 
 // ─── The run-state pill (moved unchanged) ────────────────────────────────────
 

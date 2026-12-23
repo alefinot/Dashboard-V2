@@ -1,5 +1,10 @@
 package com.alefinot.dashboardpp.trips
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -94,6 +99,37 @@ object RouteThinning {
         }
         return if (out.isEmpty()) listOf(natural) else out
     }
+
+    /**
+     * The same ladder as [ladder], computed on the CPU pool instead of the caller's
+     * thread. The budgets are independent once the natural (2 m) line is known, so
+     * each rung is thinned on its own worker; the results are then de-duplicated
+     * in budget order exactly as the sequential form does, so the picture the page
+     * draws is identical — only the waiting is parallel.
+     */
+    suspend fun ladderAsync(runs: TrackRuns, budgets: IntArray = BUDGETS): List<TrackRuns> =
+        withContext(Dispatchers.Default) {
+            if (runs.sumOf { it.size } < 2) return@withContext listOf(runs)
+            val natural = runs.map { thin(it) }
+            val naturalSize = natural.sumOf { it.size }
+            // The natural line fits every budget, so there is one rung and nothing
+            // left to compute in parallel.
+            if (naturalSize <= budgets.minOrNull() ?: Int.MAX_VALUE) return@withContext listOf(natural)
+            val candidates = coroutineScope {
+                budgets.filter { it >= 2 }.map { budget ->
+                    async {
+                        if (naturalSize <= budget) natural to true else fit(runs, natural, budget)
+                    }
+                }.awaitAll()
+            }
+            val out = ArrayList<TrackRuns>(budgets.size)
+            for ((rung, isNatural) in candidates) {
+                if (out.isNotEmpty() && out.last().sumOf { it.size } == rung.sumOf { it.size }) continue
+                out.add(rung)
+                if (isNatural) break
+            }
+            if (out.isEmpty()) listOf(natural) else out
+        }
 
     /**
      * The thinnest line that fits [budget]: climb the tolerance before giving up on the rule.

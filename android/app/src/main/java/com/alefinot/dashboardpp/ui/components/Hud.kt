@@ -151,9 +151,9 @@ fun HudButton(
     // no hover, so the pressed state takes hover's job.
     val brush: Brush? = when (style) {
         HudButtonStyle.PRIMARY ->
-            if (pressed) HudBrushes.buttonActive() else HudBrushes.button()
-        HudButtonStyle.WARNING -> HudBrushes.warning()
-        HudButtonStyle.DANGER -> HudBrushes.danger()
+            if (pressed) HudBrushes.buttonActive else HudBrushes.button
+        HudButtonStyle.WARNING -> HudBrushes.warning
+        HudButtonStyle.DANGER -> HudBrushes.danger
         HudButtonStyle.SECONDARY -> null        // .btn-secondary is a flat fill
     }
     val border = when (style) {

@@ -1,5 +1,7 @@
 package com.alefinot.dashboardpp.trips
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -87,6 +89,53 @@ object TripDetailReader {
         summary: TripSummary? = null,
         budgets: IntArray = RouteThinning.BUDGETS,
     ): TripDetail? {
+        val parsed = parse(file, summary) ?: return null
+        return parsed.toDetail(
+            file = file,
+            routes = if (parsed.any) RouteThinning.ladder(parsed.runs, budgets) else listOf(emptyList()),
+        )
+    }
+
+    /**
+     * The same detail as [read], but the file is read on the IO dispatcher and the
+     * route ladder — the CPU-heavy part — is thinned in parallel on the Default
+     * pool. The picture is identical; only the waiting moves off the caller's
+     * thread. This is the entry point the view model uses.
+     */
+    suspend fun readAsync(
+        file: File,
+        summary: TripSummary? = null,
+        budgets: IntArray = RouteThinning.BUDGETS,
+    ): TripDetail? {
+        val parsed = withContext(Dispatchers.IO) { parse(file, summary) } ?: return null
+        val routes = if (parsed.any) {
+            withContext(Dispatchers.Default) { RouteThinning.ladderAsync(parsed.runs, budgets) }
+        } else {
+            listOf(emptyList())
+        }
+        return parsed.toDetail(file = file, routes = routes)
+    }
+
+    private class Parsed(
+        val headline: TripSummary,
+        val any: Boolean,
+        val runs: TrackRuns,
+        val replayRuns: List<AccelRun>,
+        val runsSeen: Int,
+        val series: TripSeries,
+    ) {
+        fun toDetail(file: File, routes: List<TrackRuns>): TripDetail = TripDetail(
+            file = file,
+            summary = headline,
+            routes = routes,
+            runs = replayRuns,
+            runsSeen = runsSeen,
+            series = series,
+        )
+    }
+
+    /** One pass over [file]; the route ladder is built by the caller, not here. */
+    private fun parse(file: File, summary: TripSummary?): Parsed? {
         val acc = TripAccumulator()
         val route = RunAppender()
         val speed = SeriesBuffer()
@@ -118,11 +167,11 @@ object TripDetailReader {
 
         val headline = if (any) acc.summary() else summary
         if (headline == null) return null
-        return TripDetail(
-            file = file,
-            summary = headline,
-            routes = if (any) RouteThinning.ladder(route.runs(), budgets) else listOf(emptyList()),
-            runs = replay.runs(),
+        return Parsed(
+            headline = headline,
+            any = any,
+            runs = route.runs(),
+            replayRuns = replay.runs(),
             runsSeen = replay.seen,
             series = TripSeries(
                 speed = speed.channel(),

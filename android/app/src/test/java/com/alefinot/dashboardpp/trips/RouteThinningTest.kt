@@ -1,5 +1,6 @@
 package com.alefinot.dashboardpp.trips
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -181,5 +182,18 @@ class RouteThinningTest {
         // draw: the emptiness is in the positions, not in the shape of the answer.
         assertEquals(listOf(noRuns), RouteThinning.ladder(noRuns))
         assertEquals(listOf(one), RouteThinning.ladder(one))
+    }
+
+    @Test
+    fun theParallelLadderDrawsTheSamePictureAsTheSequentialOne() {
+        val drive: TrackRuns = listOf(
+            leg(45.0, 400),
+            leg(45.5, 400),
+        )
+        val budgets = intArrayOf(120, 60)
+        assertEquals(
+            RouteThinning.ladder(drive, budgets),
+            runBlocking { RouteThinning.ladderAsync(drive, budgets) },
+        )
     }
 }

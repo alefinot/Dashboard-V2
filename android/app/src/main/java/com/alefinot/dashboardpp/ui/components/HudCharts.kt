@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -85,6 +86,9 @@ fun StatCell(
  * to fill the box reads as a flat line and hides both the sag and the margin. `mark` draws a
  * dashed rule at a figure inside that domain - the limit the number is being judged against.
  */
+/** The dashed rule's pattern, built once instead of on every draw. */
+private val SparkMarkEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+
 @Composable
 fun Sparkline(
     values: List<Double>,
@@ -97,9 +101,10 @@ fun Sparkline(
     mark: Double? = null,
     markColor: Color = HudColors.Red,
 ) {
+    // The scale scans the whole series; do it once per series, not once per draw.
+    val scale = remember(values, domain) { sparkScale(values, domain) }
     Canvas(modifier.fillMaxWidth()) {
         if (values.size < 2) return@Canvas
-        val scale = sparkScale(values, domain)
         val lo = scale.start
         val hi = scale.endInclusive
         val span = if (hi - lo < 1e-6) 1.0 else hi - lo
@@ -127,26 +132,30 @@ fun Sparkline(
                 start = Offset(0f, yFor(mark)),
                 end = Offset(w, yFor(mark)),
                 strokeWidth = 1f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+                pathEffect = SparkMarkEffect,
             )
         }
+        // One pass over the series builds both the trace and its fill, instead of
+        // scanning the values twice to build two paths.
         val path = Path()
+        val area = if (fill != null) Path().apply { moveTo(0f, h) } else null
         values.forEachIndexed { i, v ->
             val x = i * stepX
             val y = yFor(v)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        if (fill != null) {
-            val area = Path().apply {
-                moveTo(0f, h)
-                lineTo(0f, yFor(values.first()))
-                values.forEachIndexed { i, v -> if (i > 0) lineTo(i * stepX, yFor(v)) }
-                lineTo(w, h)
-                close()
+            if (i == 0) {
+                path.moveTo(x, y)
+                area?.lineTo(0f, y)
+            } else {
+                path.lineTo(x, y)
+                area?.lineTo(x, y)
             }
+        }
+        if (area != null) {
+            area.lineTo(w, h)
+            area.close()
             drawPath(
                 area,
-                brush = Brush.verticalGradient(listOf(fill.copy(alpha = 0.35f), fill.copy(alpha = 0.02f))),
+                brush = Brush.verticalGradient(listOf(fill!!.copy(alpha = 0.35f), fill.copy(alpha = 0.02f))),
             )
         }
         drawPath(path, color = line, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))

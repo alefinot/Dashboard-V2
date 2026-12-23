@@ -20,4 +20,29 @@ fun hudBytes(bytes: Long): String = when {
 }
 
 fun hudNum(value: Double?, places: Int = 1): String =
-    if (value == null) "—" else String.format(Locale.US, "%.${places}f", value)
+    if (value == null) "—" else formatFixed(value, places)
+
+/**
+ * Fixed-decimal formatting without `String.format`'s locale/pattern machinery.
+ * The live figures call this once per animation frame, so the cheaper path
+ * matters; the result is the same string `String.format(Locale.US, "%.Nf", v)`
+ * produces for the values the HUD draws (round-half-up, dot separator).
+ */
+fun formatFixed(value: Double, places: Int): String {
+    if (!value.isFinite()) return String.format(Locale.US, "%.${places}f", value)
+    val scale = when (places) {
+        0 -> 1L
+        1 -> 10L
+        2 -> 100L
+        3 -> 1_000L
+        else -> Math.round(Math.pow(10.0, places.toDouble())).toLong()
+    }
+    // Round half away from zero, like printf: Math.round rounds half toward
+    // positive infinity, which disagrees with String.format on negative halves.
+    val magnitude = Math.floor(kotlin.math.abs(value) * scale.toDouble() + 0.5).toLong()
+    val sign = if (value < 0) "-" else ""
+    if (places <= 0) return sign + magnitude.toString()
+    val intPart = magnitude / scale
+    val fracPart = (magnitude % scale).toString().padStart(places, '0')
+    return "$sign$intPart.$fracPart"
+}
