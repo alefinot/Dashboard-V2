@@ -2,20 +2,29 @@ package com.alefinot.dashboardpp.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.alefinot.dashboardpp.R
 
-// The page's headings ask for 'Outfit', then 'Inter', then system-ui. None of those can
-// travel to the ESP, so the app uses the system sans too; the page falls back the same way.
-val HudeDisplayFamily = FontFamily.SansSerif
+// Chakra Petch (SIL OFL 1.1, bundled in res/font) carries every role: display headings,
+// body copy and the data readouts. The WebUI asked for Outfit, Inter and JetBrains Mono
+// with system fallbacks; on 2026-12-25 the maintainer chose Chakra Petch across the board.
+// The family stops at Bold (700), so the 800 headings resolve to 700; its digits are
+// proportional (the font has no `tnum` feature), so big numeric readouts can shift a little
+// as values change. The license ships in assets/licenses/ChakraPetch-OFL.txt.
+val ChakraPetch = FontFamily(
+    Font(R.font.chakra_petch_regular, FontWeight.W400),
+    Font(R.font.chakra_petch_medium, FontWeight.W500),
+    Font(R.font.chakra_petch_semibold, FontWeight.W600),
+    Font(R.font.chakra_petch_bold, FontWeight.W700),
+)
 
-// `body` and `p` ask for 'Inter', then system-ui; on Android that resolves to Roboto.
-val HudeBodyFamily = FontFamily.SansSerif
-
-// Data, tables and the clock ask for 'JetBrains Mono', then ui-monospace: the system mono.
-val HudeMonoFamily = FontFamily.Monospace
+val HudeDisplayFamily = ChakraPetch
+val HudeBodyFamily = ChakraPetch
+val HudeMonoFamily = ChakraPetch
 
 /**
  * The startup screen's wordmark — an app-owned screen, so this is the one

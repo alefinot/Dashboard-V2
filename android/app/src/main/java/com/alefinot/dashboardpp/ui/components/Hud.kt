@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusEvent
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,6 +67,7 @@ import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
 import com.alefinot.dashboardpp.ui.theme.HudTouch
 import com.alefinot.dashboardpp.ui.theme.HudeBareValue
+import com.alefinot.dashboardpp.ui.theme.HudeBodyFamily
 import com.alefinot.dashboardpp.ui.theme.HudeButtonLabel
 
 /**
@@ -491,7 +491,7 @@ fun HudInput(
     // [HudeBareValue]: bigger than the setting name beside it, because the figure is the
     // control now.
     val baseStyle = if (bare) HudeBareValue() else TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = HudeBodyFamily,
         fontSize = if (search) 13.sp else 12.sp,
     )
     val sizedStyle = if (textSize == TextUnit.Unspecified) baseStyle else baseStyle.copy(fontSize = textSize)
