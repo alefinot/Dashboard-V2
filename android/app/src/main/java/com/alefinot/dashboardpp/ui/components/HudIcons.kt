@@ -108,39 +108,51 @@ object HudIcons {
     }
 
     /**
-     * Trips: a map pin.
+     * Trips: a map with a pin on it (maintainer's order, 2026-12-25, during the
+     * bottom-bar restyle).
      *
-     * Trips are pins in every other part of this app - the map draws them, the list
-     * draws them, the card draws them - so the menu uses the same mark, and it is a
-     * solid shape because everywhere else it is one. The circle is the pin's bore
-     * (the map's `bore: fill: var(--bg)`); the hole is cut by a second subpath wound
-     * the other way, so the glass sheet behind it shows through rather than being
-     * painted over.
+     * The old mark was a bare pin, and a bare pin says "a place", not "a recorded
+     * journey". This one is a map sheet — a filled frame wound as ink, its opening
+     * cut against it — with a solid pin floating in the opening, the way the chip's
+     * die floats in its ring. The pin is wound the same way as the opening (against
+     * the frame), so NonZero fills it inside the hole instead of cancelling it; it
+     * keeps 1.8 units of daylight above, 2.2 below and 2.8 on each side, so the pin
+     * and the frame never fuse at 18 dp. No bore in the pin: a hole in a 6-unit pin
+     * is the interior detail this set refuses to draw at that size.
      */
     val Pin: ImageVector by lazy {
         ImageVector.Builder(
             name = "HudPin", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
-            PathParser().parsePathString(
-                // Teardrop (clockwise) with a circle inside it (counter-clockwise).
-                "M12,2.6 C8.4,2.6 5.5,5.5 5.5,9.1 C5.5,13.6 10.2,18.9 12,21.0 " +
-                    "C13.8,18.9 18.5,13.6 18.5,9.1 C18.5,5.5 15.6,2.6 12,2.6 Z " +
-                    "M12,11.9 A2.8,2.8 0 1 1 12,6.3 A2.8,2.8 0 1 1 12,11.9 Z",
-            ).toNodes(),
+            PathParser().parsePathString(PinData).toNodes(),
             fill = SolidColor(HudColors.Cyan),
         ).build()
     }
 
     /**
-     * ESP settings: the chip.
+     * The map frame (outer, then its opening wound against it) plus the pin, wound
+     * the same way as the opening so it fills inside the hole.
+     */
+    internal val PinData: String =
+        "M5.1,3.4 L18.9,3.4 A1.7,1.7 0 0 1 20.6,5.1 L20.6,18.9 A1.7,1.7 0 0 1 18.9,20.6 " +
+            "L5.1,20.6 A1.7,1.7 0 0 1 3.4,18.9 L3.4,5.1 A1.7,1.7 0 0 1 5.1,3.4 Z " +
+            "M6.2,6.4 L6.2,17.6 L17.8,17.6 L17.8,6.4 Z " +
+            "M12,8.2 C10.2,8.2 9.0,9.6 9.0,11.0 C9.0,13.0 10.8,14.4 12,15.4 " +
+            "C13.2,14.4 15.0,13.0 15.0,11.0 C15.0,9.6 13.8,8.2 12,8.2 Z"
+
+    /**
+     * ESP settings: the chip, redrawn 2026-12-25 as part of the bottom-bar restyle.
      *
      * `--chip-green`, and pinned by the user: "the ESP32 as icon" (plan §3.3). The
      * body is drawn as a filled ring rather than a stroked square so the inner
      * corner stays sharp the way the CSS box is (2px outer, 2px ink inside); the
      * pins are separate strokes, 2 units out of 24 - at the bar's 22 dp they are
      * about 8 real pixels wide, which is what keeps them from going mushy on a
-     * 2560x1600 screen.
+     * 2560x1600 screen. The restyle adds the die: a 3.2-unit square floating in the
+     * ring's bore, 3.4 units clear of the inner wall on every side, so the chip
+     * reads as a package with something inside it rather than an empty frame - and
+     * the die is ink inside daylight, not detail painted on top of a body.
      */
     val Chip: ImageVector by lazy {
         ImageVector.Builder(
@@ -148,12 +160,8 @@ object HudIcons {
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
             // Body: an 11.2-unit square ring, outer 4.4..19.6, ink 7.0..17.0, the
-            // two subpaths wound opposite so the middle is empty.
-            PathParser().parsePathString(
-                "M6.1,4.4 H17.9 A1.7,1.7 0 0 1 19.6,6.1 V17.9 A1.7,1.7 0 0 1 17.9,19.6 " +
-                    "H6.1 A1.7,1.7 0 0 1 4.4,17.9 V6.1 A1.7,1.7 0 0 1 6.1,4.4 Z " +
-                    "M7.0,7.0 V17.0 H17.0 V7.0 Z",
-            ).toNodes(),
+            // two subpaths wound opposite so the middle is empty; plus the die.
+            PathParser().parsePathString(ChipData).toNodes(),
             fill = SolidColor(HudColors.Cyan),
         ).apply {
             // Pins, top and bottom.
@@ -175,6 +183,13 @@ object HudIcons {
         }.build()
     }
 
+    /** Ring (outer, then inner hole wound against it) plus the die, wound as ink. */
+    internal val ChipData: String =
+        "M6.1,4.4 L17.9,4.4 A1.7,1.7 0 0 1 19.6,6.1 L19.6,17.9 A1.7,1.7 0 0 1 17.9,19.6 " +
+            "L6.1,19.6 A1.7,1.7 0 0 1 4.4,17.9 L4.4,6.1 A1.7,1.7 0 0 1 6.1,4.4 Z " +
+            "M7.0,7.0 L7.0,17.0 L17.0,17.0 L17.0,7.0 Z " +
+            "M10.4,10.4 L13.6,10.4 L13.6,13.6 L10.4,13.6 Z"
+
     /**
      * App settings: the cog.
      *
@@ -184,11 +199,12 @@ object HudIcons {
      * maintainer had it redrawn on 2026-11-08.
      *
      * A cog survives a small size when its teeth are *teeth* - trapezoids standing clear of a
-     * root circle with daylight between them. Eight of them, each 26 degrees of a 45-degree
-     * pitch, standing 2.9 units out from a root radius of 6.9 to a tip radius of 9.8, which
-     * leaves about 2 units of gap at the root: the width of a stroke on the neighbouring
-     * glyphs, enough for the eye to count teeth instead of lumps. The 3.2-unit bore is the
-     * axis hole, wound against the body exactly as [Pin] and [Chip] wind theirs.
+     * root circle with daylight between them. Redrawn 2026-12-25 (bottom-bar restyle) from
+     * eight teeth to six: each 32 degrees of a 60-degree pitch, standing 3.0 units out from a
+     * root radius of 7.0 to a tip radius of 10.0, which leaves ~28 degrees of gap at the root -
+     * wide enough to count teeth at the 18 dp settings headers, where eight teeth fused into
+     * the wall. The 3.4-unit bore is the axis hole, wound against the body exactly as [Pin]
+     * and [Chip] wind theirs.
      */
     val Cog: ImageVector by lazy {
         ImageVector.Builder(
@@ -204,8 +220,8 @@ object HudIcons {
      * The cog's geometry, kept as the string [Cog] fills so the test can count the teeth and
      * check the bore's winding without reaching into Compose's vector internals.
      */
-    internal val CogOutline: String = gearOutline(teeth = 8, root = 6.9f, tip = 9.8f,
-        toothHalfDeg = 13f, bore = 3.2f)
+    internal val CogOutline: String = gearOutline(teeth = 6, root = 7.0f, tip = 10.0f,
+        toothHalfDeg = 16f, bore = 3.4f)
 
     /**
      * A gear outline as one path: per tooth, a chord across the root, a flank out, a chord
@@ -510,27 +526,25 @@ object HudIcons {
      * original drawing on this set's 24-unit grid — no manufacturer's shape, no logo, no lettering.
      *
      * The language is the set's one rule: the building is a filled body wound as ink; the door is
-     * daylight bored through the face, wound against it exactly as [Pin] winds its bore; and the
-     * three slats are ink again inside that bore, so what shows between them is the bar's glass
+     * daylight bored through the face, wound against it exactly as the map frame winds its
+     * opening; and the two slats are ink again inside that bore, so what shows between them is the bar's glass
      * sheet or the card's empty panel and not a rectangle of paint. The eaves overhang the walls —
      * the one line that tells a garage front from a generic house pentagon — and the door keeps its
      * jambs, sill and lintel standing, which is what keeps a striped rectangle from closing the
      * mark up into a battery.
      *
-     * The floors are stated at the bar's 30 dp, the size the mark is seen at most and the size the
-     * card cover draws it at too. One unit is ~3.4 px on the bench phone, and the mark reads as
-     * 66 px of front under a 25 px roof, on a 31 px door with three 4.8 px slats and 3 px of
-     * daylight between them. The slats' daylight is the fine thing in it, and [BarLayoutTest] holds
-     * the line where they still read. The editor's well is 38 dp and roomier again. At the button's
-     * 18 dp the slats fall together into a single ribbed panel — which is still a garage door, and
-     * why 18 dp is not what this drawing is floored at.
+     * Redrawn 2026-12-25 (bottom-bar restyle): three slats with 0.9-unit grooves became two
+     * slats with 1.3–1.7-unit grooves, so the door still reads as a roller door at the
+     * `GO TO GARAGE` button's 18 dp — where the old grooves fused into one ribbed panel —
+     * as well as at the card cover's 30 dp and the editor's 38 dp. [BarLayoutTest] holds
+     * the new floors: two equal slats, each at least 1.3 units clear of its neighbours.
      */
     val Garage: ImageVector by lazy {
         ImageVector.Builder(
             name = "HudGarage", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
-            // One path: the building, the door bored into it, and the three slats floating in
+            // One path: the building, the door bored into it, and the two slats floating in
             // the bore.
             PathParser().parsePathString(GarageData).toNodes(),
             fill = SolidColor(HudColors.Cyan),
@@ -542,17 +556,17 @@ object HudIcons {
      * reason as [CogOutline], so the test can count the slats, check that the door really is cut
      * out of the face rather than painted on it, and check that the walls around it survive.
      *
-     * The building is 13.6 units of wall under a gable, eaves overhanging 2.8 units a side; the
-     * door is a 9.2 × 7.8-unit bore centred on the front, standing 2.2 units clear of each jamb,
-     * 2.2 of sill and 1.6 of lintel. The slats are 7.2 × 1.4-unit ink bars, spaced at four equal
-     * 0.9-unit gaps, inset 1.0 from the door's jambs so the bore stays a ring and not a comb.
+     * The building is 13.2 units of wall under a gable, eaves overhanging 2.8 units a side; the
+     * door is an 8.8 × 8.0-unit bore centred on the front, standing 2.2 units clear of each jamb,
+     * 2.2 of sill and 1.8 of lintel. The slats are two 6.8 × 1.4-unit ink bars, inset 1.0 from
+     * the door's jambs so the bore stays a ring and not a comb, with 1.7 / 1.3 / 2.2 units of
+     * daylight above, between and below them.
      */
     internal val GarageData: String =
-        "M12,2.6 L21.6,9.8 L18.8,9.8 L18.8,21.4 L5.2,21.4 L5.2,9.8 L2.4,9.8 Z " +
-            "M7.4,11.4 L7.4,19.2 L16.6,19.2 L16.6,11.4 Z " +
-            "M8.4,12.3 L15.6,12.3 L15.6,13.7 L8.4,13.7 Z " +
-            "M8.4,14.6 L15.6,14.6 L15.6,16.0 L8.4,16.0 Z " +
-            "M8.4,16.9 L15.6,16.9 L15.6,18.3 L8.4,18.3 Z"
+        "M12,2.6 L21.4,9.4 L18.6,9.4 L18.6,21.4 L5.4,21.4 L5.4,9.4 L2.6,9.4 Z " +
+            "M7.6,11.2 L7.6,19.2 L16.4,19.2 L16.4,11.2 Z " +
+            "M8.6,12.9 L15.4,12.9 L15.4,14.3 L8.6,14.3 Z " +
+            "M8.6,15.6 L15.4,15.6 L15.4,17.0 L8.6,17.0 Z"
 
     /**
      * EDIT: a pencil.

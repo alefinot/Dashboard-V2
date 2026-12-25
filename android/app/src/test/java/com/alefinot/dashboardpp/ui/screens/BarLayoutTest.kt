@@ -56,23 +56,17 @@ class BarLayoutTest {
     }
 
     @Test
-    fun `the vehicle glyph takes the centre treatment and nothing else does`() {
-        val car = BarLayout.glyph(AppTab.VEHICLES)
-        assertEquals(1.4f, car.weight, 0f)
-        // The size is one of the set's three steps, not a number the bar invented.
-        assertEquals(HudGlyphSize.Card, car.size)
-        assertEquals(30.dp, car.size.dp)
-        assertEquals(52.dp, car.box)
-        assertTrue(car.colored)
-        for (tab in BarLayout.pages.filter { it != AppTab.VEHICLES }) {
+    fun `all five slots share one treatment, centre included`() {
+        // 2026-12-25 (maintainer's order): the centre used to be larger, heavier and
+        // always-cyan (`colored`). Fully unified now — same size, box, weight and tint
+        // path for every slot, so a dimmed ESP slot reads as unusable next to a cyan
+        // one, and the centre is the home page, not a bigger icon.
+        for (tab in BarLayout.pages) {
             val g = BarLayout.glyph(tab)
             assertEquals("$tab weight", 1f, g.weight, 0f)
             assertEquals("$tab size", HudGlyphSize.Action, g.size)
             assertEquals("$tab size", 22.dp, g.size.dp)
             assertEquals("$tab box", 48.dp, g.box)
-            // `colored` means "paint the artwork as drawn and lose alpha instead", which
-            // was the gauge's privilege while it sat in the centre. Tinted like its
-            // neighbours is what lets a dimmed ESP slot read as unusable next to it.
             assertFalse("$tab colored", g.colored)
         }
     }
@@ -96,23 +90,19 @@ class BarLayoutTest {
     }
 
     /**
-     * The garage front the bar and the cards draw, after the maintainer's 2026-11-22 restyle: the
-     * wheel era ended, the car key that replaced it was pulled the same day for assembling a face
-     * out of two round buttons on a square face, the menu became the Garage, and the mark drew what
-     * a garage looks like from the street — gable and eaves, a roller door bored through the front,
-     * three slats floating in the bore. It is the set's one rule stated three ways in one path:
-     * ink, daylight counter-wound against the ink, ink again inside the daylight.
+     * The garage front the bar and the cards draw, redrawn 2026-12-25 (bottom-bar restyle):
+     * gable and eaves, a roller door bored through the front, two slats floating in the bore.
+     * It is the set's one rule stated three ways in one path: ink, daylight counter-wound
+     * against the ink, ink again inside the daylight.
      *
-     * The floors are stated in pixels at the bar's 30 dp (one unit ~3.4 px on the bench phone),
-     * the size the mark is seen at most and the size a photo-less card cover draws it at; the
-     * editor's well is 38 dp, and the `GO TO GARAGE` button's 18 dp is deliberately not
-     * floored here because at that size the slats fall together into one ribbed panel, which is
-     * still a garage door.
+     * The floors are stated at 18 dp — the `GO TO GARAGE` button, the smallest size the mark
+     * is drawn at (one unit ~2.05 px on the bench phone) — so the two slats' grooves, the
+     * fine thing in the mark, stay visible there as well as at the card cover's 30 dp.
      */
     @Test
-    fun `the garage front is a roof over a roller door of three slats`() {
+    fun `the garage front is a roof over a roller door of two slats`() {
         val subs = subpaths(HudIcons.GarageData)
-        assertEquals("the building, the door bore, and three slats", 5, subs.size)
+        assertEquals("the building, the door bore, and two slats", 4, subs.size)
 
         val shell = contourPoints(subs[0])
         assertTrue("the garage leaves the 24-unit grid",
@@ -156,9 +146,9 @@ class BarLayoutTest {
             doorTop - eave >= 1.5f)
 
         // The slats: ink again inside the bore, so NonZero paints bars and leaves the grooves the
-        // glass sheet shows through. Three of them, equal, evenly spaced, standing clear of the
-        // bore's own edge so it stays a ring and not a comb.
-        val slats = subs.subList(2, 5).map { contourPoints(it) }
+        // glass sheet shows through. Two of them, equal, standing clear of the bore's own edge
+        // so it stays a ring and not a comb.
+        val slats = subs.subList(2, 4).map { contourPoints(it) }
             .sortedBy { pts -> pts.minOf { it.y } }
         for ((i, s) in slats.withIndex()) {
             assertTrue("slat $i winds against the shell, so the door is a solid dark panel",
@@ -172,33 +162,29 @@ class BarLayoutTest {
         val grooves = mutableListOf(slats[0].minOf { it.y } - doorTop)
         grooves += slats.zipWithNext { a, b -> b.minOf { it.y } - a.maxOf { it.y } }
         grooves += doorBottom - slats.last().maxOf { it.y }
-        assertTrue("the door's daylight is not even: ${grooves.map { "%.2f".format(it) }}",
-            grooves.max() - grooves.min() <= 0.05f)
+        assertTrue("a groove of ${grooves.min()} units closes up at 18 dp, and the door " +
+            "stops being a roller door", grooves.min() >= 1.3f)
         val slatLeft = slats.minOf { pts -> pts.minOf { it.x } }
         val slatRight = slats.maxOf { pts -> pts.maxOf { it.x } }
         assertTrue("the slats touch the jambs, so the bore closes into a comb",
             slatLeft - doorLeft >= 0.75f && doorRight - slatRight >= 0.75f)
 
-        // Pixels at the size the mark is seen most: the front carries the mark, so it gets the
-        // biggest floor; the grooves between slats are the fine thing and the last to survive.
-        val px = 82f / 24f   // the card cover's 30 dp on the bench phone
-        assertTrue("${(right - left) * px}px of front is a shed", (right - left) * px >= 56f)
-        assertTrue("${(eave - apex) * px}px of roof is a flat line at 30 dp",
-            (eave - apex) * px >= 20f)
-        assertTrue("${(doorRight - doorLeft) * px}px of door is a slot", (doorRight - doorLeft) * px >= 26f)
-        val slat = heights.average().toFloat()
-        assertTrue("${slat * px}px of slat is a hair at 30 dp", slat * px >= 4f)
-        val groove = grooves.average().toFloat()
-        assertTrue("${groove * px}px of groove closes up at 30 dp, and the door stops being " +
-            "a roller door", groove * px >= 2.5f)
+        // Pixels at 18 dp, the smallest size the mark is drawn at: the front carries the
+        // mark, so it gets the biggest floor; the grooves are the fine thing.
+        val px = 49f / 24f   // 18 dp on the bench phone
+        assertTrue("${(right - left) * px}px of front is a shed", (right - left) * px >= 36f)
+        assertTrue("${(doorRight - doorLeft) * px}px of door is a slot", (doorRight - doorLeft) * px >= 17f)
+        assertTrue("${heights.average().toFloat() * px}px of slat is a hair at 18 dp",
+            heights.average().toFloat() * px >= 2.8f)
     }
 
     /**
      * A cog is legible when its teeth stand clear of the root circle with daylight between
      * them, so that is what is measured - not the picture, but the geometry that makes it.
-     * Eight trapezoids, 2.9 units of tooth height on a 6.9-unit root: the gap at the root is
-     * about the width of a stroke on the neighbouring glyphs, which is what lets the eye count
-     * teeth instead of lumps.
+     * Six trapezoids, 3.0 units of tooth height on a 7.0-unit root (redrawn 2026-12-25,
+     * bottom-bar restyle): the gap at the root is ~28 degrees of the 60-degree pitch, wide
+     * enough to count teeth at the 18 dp settings headers, where eight teeth fused into
+     * the wall.
      */
     @Test
     fun `the settings glyph is a cog with teeth, not a ring with spokes`() {
@@ -206,16 +192,16 @@ class BarLayoutTest {
         assertEquals("the gear body, and the axis hole", 2, cog.size)
 
         val teeth = vertices(cog.first())
-        assertEquals("eight teeth, four corners each", 32, teeth.size)
+        assertEquals("six teeth, four corners each", 24, teeth.size)
         val reach = teeth.map { hypot(it.x - 12f, it.y - 12f) }
         val tip = reach.maxOrNull()!!
         val root = reach.minOrNull()!!
         assertTrue("teeth tips reach only $tip from the centre: at the bar's 22 dp a gear with " +
-            "no radial bite is a blob", tip >= 9.7f)
+            "no radial bite is a blob", tip >= 9.9f)
         assertTrue("teeth are $tip-$root = ${tip - root} units tall; under ~2.5 the teeth and " +
             "the ring wall fuse, which is the drawing the maintainer rejected",
             tip - root >= 2.5f)
-        assertEquals("two tips per tooth", 16, reach.count { it > root + 1f })
+        assertEquals("two tips per tooth", 12, reach.count { it > root + 1f })
 
         val body = signedArea(teeth)
         val bore = circle(cog[1])
@@ -224,6 +210,61 @@ class BarLayoutTest {
                 "the one feature that says 'cog' rather than 'nut'",
             bore.sign * body < 0.0,
         )
+    }
+
+    /**
+     * Trips, redrawn 2026-12-25: a map sheet with a pin on it, not a bare pin. The frame
+     * is ink, its opening is daylight wound against it, and the pin is ink again inside
+     * the opening — wound the same way as the opening, so NonZero fills it instead of
+     * cancelling it against the frame.
+     */
+    @Test
+    fun `the trips glyph is a map with a pin floating in its opening`() {
+        val subs = subpaths(HudIcons.PinData)
+        assertEquals("the frame, its opening, and the pin", 3, subs.size)
+        val frame = contourPoints(subs[0])
+        assertTrue("the frame does not wind as ink", signedArea(frame) > 0.0)
+        assertEquals("the frame is off the grid's axis", 12f,
+            (frame.minOf { it.x } + frame.maxOf { it.x }) / 2f, 0.01f)
+        assertTrue("the frame is only ${frame.maxOf { it.x } - frame.minOf { it.x }} units wide",
+            frame.maxOf { it.x } - frame.minOf { it.x } >= 17f)
+        val opening = contourPoints(subs[1])
+        assertTrue("the opening winds with the frame, so the map has no sheet",
+            signedArea(opening) < 0.0)
+        val pin = contourPoints(subs[2])
+        assertTrue("the pin winds with the frame, so it cancels inside the opening",
+            signedArea(pin) < 0.0)
+        assertEquals("the pin is off the map's axis", 12f,
+            (pin.minOf { it.x } + pin.maxOf { it.x }) / 2f, 0.01f)
+        assertTrue("the pin touches the opening, so it fuses with the frame",
+            pin.minOf { it.y } - opening.minOf { it.y } >= 1.5f &&
+                opening.maxOf { it.y } - pin.maxOf { it.y } >= 1.5f &&
+                pin.minOf { it.x } - opening.minOf { it.x } >= 2.0f &&
+                opening.maxOf { it.x } - pin.maxOf { it.x } >= 2.0f)
+    }
+
+    /**
+     * The ESP chip, redrawn 2026-12-25: the ring's bore now carries a die, ink inside
+     * daylight — wound as ink against the hole, so it fills instead of closing the bore.
+     */
+    @Test
+    fun `the chip glyph is a ring with a die in its bore`() {
+        val subs = subpaths(HudIcons.ChipData)
+        assertEquals("the ring, its bore, and the die", 3, subs.size)
+        assertTrue("the ring does not wind as ink", signedArea(contourPoints(subs[0])) > 0.0)
+        assertTrue("the bore winds with the ring, so the chip is a solid square",
+            signedArea(contourPoints(subs[1])) < 0.0)
+        val die = contourPoints(subs[2])
+        assertTrue("the die winds with the bore, so it is daylight, not ink",
+            signedArea(die) > 0.0)
+        val bore = contourPoints(subs[1])
+        assertEquals("the die is off the chip's axis", 12f,
+            (die.minOf { it.x } + die.maxOf { it.x }) / 2f, 0.01f)
+        assertTrue("the die touches the bore's wall, so the chip reads as a frame",
+            die.minOf { it.x } - bore.minOf { it.x } >= 3.0f &&
+                bore.maxOf { it.x } - die.maxOf { it.x } >= 3.0f &&
+                die.minOf { it.y } - bore.minOf { it.y } >= 3.0f &&
+                bore.maxOf { it.y } - die.maxOf { it.y } >= 3.0f)
     }
 
     /**

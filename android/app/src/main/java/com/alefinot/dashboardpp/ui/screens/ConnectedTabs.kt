@@ -905,11 +905,11 @@ private fun BottomBar(
  *  - `dim` (`--text-dim`) and unselected (`--text-muted`) are inks; selected takes the accent cyan.
  *  - unselected slots recede to 62% so the selected one leads without moving; the selected slot is
  *    full strength.
- *  - `colored` is the exception path: paint the artwork as the theme drew it and let it recede by
- *    alpha instead. Only the vehicle glyph takes it now. The gauge on the LIVE slot is still the
- *    launcher's own geometry, but it is tinted like its neighbours — a full-colour mark in a row of
- *    tinted ones reads as a different kind of control, and an alpha-only dim is indistinguishable
- *    next to a selected cyan one.
+ *  - Every slot is tinted like its neighbours (2026-12-25: the vehicle glyph's always-cyan
+ *    `colored` exception is gone, and all five share one size and weight). The gauge on the LIVE
+ *    slot is still the launcher's own geometry, tinted — a full-colour mark in a row of tinted
+ *    ones reads as a different kind of control, and an alpha-only dim is indistinguishable next to
+ *    a selected cyan one.
  */
 @Composable
 private fun BarGlyph(

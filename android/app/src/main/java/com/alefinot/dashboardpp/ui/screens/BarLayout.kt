@@ -51,9 +51,12 @@ object BarLayout {
     fun pageOf(tab: AppTab): Int = pages.indexOf(tab)
 
     /**
-     * How a slot is drawn: the centre is larger and heavier, and the rest are tinted rather than
-     * painted, so a dimmed slot (a trips list with no store behind it, an ESP slot with no device in
-     * it) reads as unusable instead of merely quieter.
+     * How a slot is drawn: all five identically (maintainer's order, 2026-12-25). The centre
+     * used to be larger, heavier and always-cyan (`colored`), which made it a different kind of
+     * control from its neighbours; now every slot is the same size, weight and tint path, so a
+     * dimmed slot (a trips list with no store behind it, an ESP slot with no device in it) reads
+     * as unusable instead of merely quieter, and the centre is only the home page, not a bigger
+     * icon.
      *
      * [size] is one of the set's three steps, not a free number: the bar is where the icon language
      * is read most often, and a fourth size between two of them is how a system of marks turns into
@@ -68,7 +71,7 @@ object BarLayout {
     )
 
     fun glyph(tab: AppTab): Glyph = when (tab) {
-        AppTab.VEHICLES -> Glyph("Garage", HudGlyphSize.Card, 52.dp, 1.4f, true)
+        AppTab.VEHICLES -> Glyph("Garage", HudGlyphSize.Action, 48.dp, 1f, false)
         AppTab.LIVE -> Glyph("Live", HudGlyphSize.Action, 48.dp, 1f, false)
         AppTab.TRIPS -> Glyph("Trips", HudGlyphSize.Action, 48.dp, 1f, false)
         AppTab.WEB -> Glyph("Dashboard++ settings", HudGlyphSize.Action, 48.dp, 1f, false)
