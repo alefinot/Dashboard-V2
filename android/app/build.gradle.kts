@@ -12,8 +12,8 @@ android {
         applicationId = "com.alefinot.dashboardpp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 260
-        versionName = "2.1.6"
+        versionCode = 261
+        versionName = "2.1.7"
     }
 
     // Distribution decision (see Dashboard-Android-App-Implementation-Plan.md §15):
