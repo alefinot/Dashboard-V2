@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import com.alefinot.dashboardpp.ui.theme.HudColors
 import com.alefinot.dashboardpp.ui.theme.HudMotion
 import com.alefinot.dashboardpp.ui.theme.HudRadius
@@ -64,6 +65,16 @@ enum class HudGlyphSize(val dp: Dp) {
 }
 
 /**
+ * The bar's 3D underside (see [HudGlyphAction] `depth`): the offset copy sits this
+ * fraction of the glyph down-right of the face, and carries this fraction of the
+ * face's alpha. 0.075 of the 24-unit grid is ~1.65 dp on the bar's 22 dp mark —
+ * enough of an edge to read as depth at arm's length, not enough to smear the
+ * mark's own silhouette at 18 dp.
+ */
+private const val DEPTH_FRACTION = 0.075f
+private const val DEPTH_ALPHA = 0.42f
+
+/**
  * A glyph you can press: the one control for every icon-only action in the app.
  *
  * Before this there were three ways to draw one — the bar's own [BarGlyph] (tint-animated, badged,
@@ -87,6 +98,14 @@ enum class HudGlyphSize(val dp: Dp) {
  *
  * [box] is the touch box, not the drawing: the glyph stays [size] and the box reaches [HudTouch.Min]
  * around it, which is how a row's 18 dp reset stays hittable with gloves on.
+ *
+ * [depth] draws a second, offset copy of the mark underneath it — the bar's 3D underside (2026-12-26,
+ * maintainer: the bar's icons should "have a sort of 3D effect"). The copy takes the same ink as the
+ * face at a fraction of its alpha and sits [DEPTH_FRACTION] of the glyph down-right of it, so what
+ * peeks out along the bottom and right edges reads as the shaded side of a raised object rather than
+ * as a drop shadow floating behind one. It is opt-in because the effect only earns its keep on the
+ * bar, where five marks sit side by side on one sheet and a flat cut-out between them reads as a
+ * row of stickers; a reset glyph in a settings row wants no underside under it.
  */
 @Composable
 fun HudGlyphAction(
@@ -103,6 +122,8 @@ fun HudGlyphAction(
     emphasis: Float = 1f,
     /** Paint the artwork as drawn instead of tinting it — the bar's centre mark. */
     asDrawn: Boolean = false,
+    /** Draw the 3D underside under the mark (the bar's slots only). */
+    depth: Boolean = false,
     /** Where the pressed box landed, for the callers that park a layer on it. */
     onBounds: (Rect) -> Unit = {},
     onClick: () -> Unit,
@@ -110,6 +131,7 @@ fun HudGlyphAction(
     val ms = if (HudMotion.enabled) HudMotion.CONTROL_MS else 0
     val tint by animateColorAsState(ink, tween(ms, easing = HudMotion.Ease), label = "glyphInk")
     val fade by animateFloatAsState(emphasis, tween(ms, easing = HudMotion.Ease), label = "glyphFade")
+    val density = LocalDensity.current
     Box(
         modifier
             .size(box)
@@ -123,6 +145,23 @@ fun HudGlyphAction(
             ),
         contentAlignment = Alignment.Center,
     ) {
+        if (depth) {
+            // The underside: same mark, same ink, offset down-right and dimmed,
+            // so the edge that peeks out reads as the shaded side of a raised
+            // object. Decorative — the face below carries the description.
+            Image(
+                glyph, null,
+                colorFilter = ColorFilter.tint(tint),
+                modifier = Modifier.size(size.dp).graphicsLayer {
+                    alpha = fade * DEPTH_ALPHA
+                    // The graphics-layer lambda sees no laid-out size, so the offset is
+                    // computed from the glyph's own dp and the screen's density.
+                    val offset = size.dp.value * DEPTH_FRACTION * density.density
+                    translationX = offset
+                    translationY = offset
+                },
+            )
+        }
         if (asDrawn) {
             Image(
                 glyph, description,

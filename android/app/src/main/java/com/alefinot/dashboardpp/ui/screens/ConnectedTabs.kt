@@ -876,7 +876,7 @@ private fun BottomBar(
                         selected = selected == tab,
                         // Dimmed rather than gone: the slot is a page even when there is
                         // nothing to put in it (ShellRules.glyphDimmed). A firmware with
-                        // no trip store keeps the pin and dims it - the strip used to
+                        // no trip store keeps the map and dims it - the strip used to
                         // write "TRIPS x" for the same fact. The vehicle slot is never
                         // dimmed: it is the page that works with nothing connected.
                         dim = ShellRules.glyphDimmed(tab, connected, tripsAvailable),
@@ -941,6 +941,11 @@ private fun BarGlyph(
         badge = badge,
         emphasis = if (selected) 1f else 0.62f,
         asDrawn = colored,
+        // The bar is the one place the five marks sit side by side on one sheet, so it
+        // is the one place each mark gets the 3D underside (2026-12-26, maintainer: the
+        // bar's icons should "have a sort of 3D effect"). Everywhere else a glyph is
+        // alone on its row or card and a flat cut-out is the honest drawing.
+        depth = true,
         onBounds = onBounds,
         onClick = onClick,
     )

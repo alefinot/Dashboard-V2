@@ -80,7 +80,7 @@ object BarLayout {
 
     fun icon(tab: AppTab): ImageVector = when (tab) {
         AppTab.LIVE -> HudIcons.Gauge
-        AppTab.TRIPS -> HudIcons.Pin
+        AppTab.TRIPS -> HudIcons.Trips
         AppTab.VEHICLES -> HudIcons.Garage
         AppTab.WEB -> HudIcons.Chip
         AppTab.SETTINGS -> HudIcons.Cog

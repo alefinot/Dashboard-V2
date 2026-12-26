@@ -27,7 +27,7 @@ import java.util.Locale
  * The one rule the set obeys is legibility at the bar's 22 dp (60 px on the bench phone),
  * and it cuts both ways: a 1.9-unit stroke is ~5 px there, so a mark with interior detail
  * has to be a filled body with the detail *cut* out of it by counter-winding - the garage, the
- * cog, the pin, the chip - while a mark that is only a line can be stroked at that weight -
+ * cog, the map, the chip - while a mark that is only a line can be stroked at that weight -
  * the chevron, the reset arrow, the magnifier. What does not survive is a stroked outline
  * with something inside it: the stroke closes every interior, and both of the glyphs redrawn
  * on 2026-11-08 died that way. See [Garage] and [Cog].
@@ -108,38 +108,71 @@ object HudIcons {
     }
 
     /**
-     * Trips: a map with a pin on it (maintainer's order, 2026-12-25, during the
-     * bottom-bar restyle).
+     * Trips: a folded map with a route on it, ending at a pin.
      *
-     * The old mark was a bare pin, and a bare pin says "a place", not "a recorded
-     * journey". This one is a map sheet — a filled frame wound as ink, its opening
-     * cut against it — with a solid pin floating in the opening, the way the chip's
-     * die floats in its ring. The pin is wound the same way as the opening (against
-     * the frame), so NonZero fills it inside the hole instead of cancelling it; it
-     * keeps 1.8 units of daylight above, 2.2 below and 2.8 on each side, so the pin
-     * and the frame never fuse at 18 dp. No bore in the pin: a hole in a 6-unit pin
-     * is the interior detail this set refuses to draw at that size.
+     * The maintainer's words on 2026-12-26: "a map with a pin on it and a path to
+     * that pin". The two attempts before this one (2026-12-25, and the same-day
+     * revisit) both put the journey *inside a frame with an opening*, and both
+     * read as a picture-frame: a frame says "window", not "ground". This mark
+     * drops the frame entirely — the map *is* the silhouette, a folded sheet whose
+     * top and bottom edges zigzag the way a tri-fold map does when you hold it up
+     * — and everything the journey needs sits on its face:
+     *
+     *  - the **route** is a band of daylight cut through the sheet (counter-wound),
+     *    sweeping from the lower-left up to the pin; ink on ink would be invisible
+     *    once the bar tints the mark, so a path drawn *on* a body is a path that
+     *    does not exist here;
+     *  - the **pin** stands on the face as its own ink body, and the sheet carries a
+     *    **halo** — the pin's silhouette dilated ~0.9 units, wound against the sheet
+     *    — so the pin never fuses into the map it stands on. The halo also stops the
+     *    route from plugging into the pin: the band ends about a unit short of it,
+     *    so the two daylight cuts never merge into one.
+     *
+     * The pin is a second path rather than a subpath of the sheet's, because a
+     * subpath winding against the sheet's cuts, and the pin has to fill: one
+     * silhouette, wound as ink, drawn over the sheet.
      */
-    val Pin: ImageVector by lazy {
+    val Trips: ImageVector by lazy {
         ImageVector.Builder(
-            name = "HudPin", defaultWidth = VB.dp, defaultHeight = VB.dp,
+            name = "HudTrips", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
-            PathParser().parsePathString(PinData).toNodes(),
+            PathParser().parsePathString(TripsData).toNodes(),
+            fill = SolidColor(HudColors.Cyan),
+        ).addPath(
+            PathParser().parsePathString(TripsPinData).toNodes(),
             fill = SolidColor(HudColors.Cyan),
         ).build()
     }
 
     /**
-     * The map frame (outer, then its opening wound against it) plus the pin, wound
-     * the same way as the opening so it fills inside the hole.
+     * The sheet (ink, zigzagged top and bottom), the halo (daylight, wound against
+     * the sheet) and the route band (also daylight): three subpaths in one path so
+     * NonZero reads the two cuts as holes in the sheet.
      */
-    internal val PinData: String =
-        "M5.1,3.4 L18.9,3.4 A1.7,1.7 0 0 1 20.6,5.1 L20.6,18.9 A1.7,1.7 0 0 1 18.9,20.6 " +
-            "L5.1,20.6 A1.7,1.7 0 0 1 3.4,18.9 L3.4,5.1 A1.7,1.7 0 0 1 5.1,3.4 Z " +
-            "M6.2,6.4 L6.2,17.6 L17.8,17.6 L17.8,6.4 Z " +
-            "M12,8.2 C10.2,8.2 9.0,9.6 9.0,11.0 C9.0,13.0 10.8,14.4 12,15.4 " +
-            "C13.2,14.4 15.0,13.0 15.0,11.0 C15.0,9.6 13.8,8.2 12,8.2 Z"
+    internal val TripsData: String =
+        // The folded sheet: 18.4 units wide, its top edge peaking at 4.8 and
+        // dropping to 7.2 at the two folds, the bottom edge mirroring it.
+        "M2.8,7.2 L9,4.8 L15,7.2 L21.2,4.8 L21.2,17.2 L15,19.6 L9,17.2 L2.8,19.6 Z " +
+            // The halo: the pin's teardrop at r3.3 with its tip at 16.6, wound
+            // against the sheet so it cuts the daylight the pin stands in.
+            "M16.8,16.6 C18.1,14.2 20.1,12.4 20.1,10.0 A3.3,3.3 0 1 0 13.5,10.0 " +
+            "C13.5,12.4 15.5,14.2 16.8,16.6 Z " +
+            // The route: a 1.9-unit band swept from (5.7,16.7) to (13.6,14.3),
+            // sampled as a polygon — left edge out, right edge back, butt caps.
+            "M5.87,17.64 L6.67,17.49 L7.47,17.19 L8.16,16.80 L8.77,16.37 L9.29,15.91 " +
+            "L9.76,15.48 L10.19,15.10 L10.57,14.80 L10.92,14.58 L11.22,14.47 L11.53,14.43 " +
+            "L11.90,14.48 L12.40,14.68 L13.10,15.11 L14.10,13.49 L13.26,12.98 L12.41,12.65 " +
+            "L11.57,12.53 L10.78,12.62 L10.08,12.88 L9.49,13.24 L8.96,13.65 L8.49,14.08 " +
+            "L8.03,14.49 L7.59,14.88 L7.14,15.21 L6.67,15.47 L6.18,15.65 L5.53,15.76 Z"
+
+    /**
+     * The pin: one teardrop silhouette — head circle r2.4 at (16.8,10.0), flanks
+     * curving to the tip at (16.8,15.6) — wound as ink so it fills over the sheet.
+     */
+    internal val TripsPinData: String =
+        "M16.8,15.6 C15.7,13.6 14.4,12.1 14.4,10.0 A2.4,2.4 0 1 1 19.2,10.0 " +
+            "C19.2,12.1 17.9,13.6 16.8,15.6 Z"
 
     /**
      * ESP settings: the chip, redrawn 2026-12-25 as part of the bottom-bar restyle.
@@ -514,59 +547,64 @@ object HudIcons {
     }
 
     /**
-     * Garage: the app's subject seen from the front — a garage, its roller door cut open.
+     * Garage: a car parked inside its open front — the one drawing that says
+     * "garage" at the bar's size without a caption, and cannot assemble eyes.
      *
-     * One mark owns all four vehicle places — the bar's centre slot, a card cover that has no photo,
-     * the editor's empty photo well, and the `GO TO GARAGE` button — exactly as one mark owned
-     * them before. What changed on 2026-11-22 is the metaphor, twice over: the maintainer retired the
-     * Ultraleggera wheel that had carried the mark since 2026-11-13, the car-key replacement that
-     * followed it was pulled the same day for reading as a face, and the menu itself is now the
-     * Garage — which is what the tour had been calling this page all along. A garage front is the
-     * one drawing that needs no caption at the bar's size, and it cannot assemble eyes. It is an
-     * original drawing on this set's 24-unit grid — no manufacturer's shape, no logo, no lettering.
+     * One mark owns all four vehicle places — the bar's centre slot, a card cover
+     * that has no photo, the editor's empty photo well, and the `GO TO GARAGE`
+     * button. The maintainer's words on 2026-12-26: the gabled front with its
+     * chimney and flanking windows read as *a house*, and the mark had to say
+     * garage at first sight. So the house cues are gone — no gable (the roof is a
+     * flat slab whose eaves overhang the walls), no chimney, no windows — and the
+     * thing that replaces them is the car itself: an open front with the door
+     * rolled up at the head and a car standing on the ground inside it. A car is
+     * the app's subject made visible; the shelter around it is what makes it a
+     * garage rather than a road.
      *
-     * The language is the set's one rule: the building is a filled body wound as ink; the door is
-     * daylight bored through the face, wound against it exactly as the map frame winds its
-     * opening; and the two slats are ink again inside that bore, so what shows between them is the bar's glass
-     * sheet or the card's empty panel and not a rectangle of paint. The eaves overhang the walls —
-     * the one line that tells a garage front from a generic house pentagon — and the door keeps its
-     * jambs, sill and lintel standing, which is what keeps a striped rectangle from closing the
-     * mark up into a battery.
+     * The language is the set's one rule throughout: the shelter is a filled body
+     * wound as ink; the opening is daylight cut through it, grounded on the base
+     * line so the car stands *in* the garage and not on a stripe; the rolled door,
+     * the car and its two wheels are ink again inside that daylight (the wheels
+     * overlap the car's base, and NonZero merges them into one car); and every
+     * daylight gap — car to jambs, cabin to rolled door — is held at 0.8+ units so
+     * nothing fuses at the 18 dp of the `GO TO GARAGE` button.
      *
-     * Redrawn 2026-12-25 (bottom-bar restyle): three slats with 0.9-unit grooves became two
-     * slats with 1.3–1.7-unit grooves, so the door still reads as a roller door at the
-     * `GO TO GARAGE` button's 18 dp — where the old grooves fused into one ribbed panel —
-     * as well as at the card cover's 30 dp and the editor's 38 dp. [BarLayoutTest] holds
-     * the new floors: two equal slats, each at least 1.3 units clear of its neighbours.
+     * It is an original drawing on this set's 24-unit grid — no manufacturer's
+     * shape, no logo, no lettering.
      */
     val Garage: ImageVector by lazy {
         ImageVector.Builder(
             name = "HudGarage", defaultWidth = VB.dp, defaultHeight = VB.dp,
             viewportWidth = VB, viewportHeight = VB,
         ).addPath(
-            // One path: the building, the door bored into it, and the two slats floating in
-            // the bore.
+            // One path: the shelter (flat roof slab over two walls), the open
+            // bore, the rolled-up door band, the car, and its two wheels.
             PathParser().parsePathString(GarageData).toNodes(),
             fill = SolidColor(HudColors.Cyan),
         ).build()
     }
 
     /**
-     * The garage's geometry as the single string [Garage] fills — kept as a string for the same
-     * reason as [CogOutline], so the test can count the slats, check that the door really is cut
-     * out of the face rather than painted on it, and check that the walls around it survive.
+     * The garage's geometry as the single string [Garage] fills — kept as a string
+     * for the same reason as [CogOutline], so the test can count the subpaths,
+     * check the opening really is cut out of the shelter rather than painted on
+     * it, and hold the daylight floors between car, walls and rolled door.
      *
-     * The building is 13.2 units of wall under a gable, eaves overhanging 2.8 units a side; the
-     * door is an 8.8 × 8.0-unit bore centred on the front, standing 2.2 units clear of each jamb,
-     * 2.2 of sill and 1.8 of lintel. The slats are two 6.8 × 1.4-unit ink bars, inset 1.0 from
-     * the door's jambs so the bore stays a ring and not a comb, with 1.7 / 1.3 / 2.2 units of
-     * daylight above, between and below them.
+     * The shelter is 20.8 units wide under a 2.0-unit roof slab whose eaves
+     * overhang 1.6 units a side, walls standing to the 21.4 base line. The bore is
+     * 12.8 units wide (5.6..18.4), cut from 9.8 down to the base line itself. The
+     * rolled door is a 2.1-unit ink band across the top of the bore. The car is
+     * an 11.2-unit silhouette — body, cabin, no separate wheel arches — standing
+     * on the base line, its wheels two r1.35 discs centred on that line.
      */
     internal val GarageData: String =
-        "M12,2.6 L21.4,9.4 L18.6,9.4 L18.6,21.4 L5.4,21.4 L5.4,9.4 L2.6,9.4 Z " +
-            "M7.6,11.2 L7.6,19.2 L16.4,19.2 L16.4,11.2 Z " +
-            "M8.6,12.9 L15.4,12.9 L15.4,14.3 L8.6,14.3 Z " +
-            "M8.6,15.6 L15.4,15.6 L15.4,17.0 L8.6,17.0 Z"
+        "M1.6,5.6 L22.4,5.6 L22.4,7.6 L20.8,7.6 L20.8,21.4 L3.2,21.4 L3.2,7.6 L1.6,7.6 Z " +
+            "M5.6,9.8 L5.6,21.4 L18.4,21.4 L18.4,9.8 Z " +
+            "M5.6,9.8 L18.4,9.8 L18.4,11.9 L5.6,11.9 Z " +
+            "M6.6,20.0 L6.4,18.0 L8.1,17.2 L9.7,14.8 L14.3,14.8 L15.9,17.2 " +
+            "L17.6,18.0 L17.4,20.0 Z " +
+            "M9.40,18.65 A1.35,1.35 0 1 1 9.40,21.35 A1.35,1.35 0 1 1 9.40,18.65 Z " +
+            "M14.60,18.65 A1.35,1.35 0 1 1 14.60,21.35 A1.35,1.35 0 1 1 14.60,18.65 Z"
 
     /**
      * EDIT: a pencil.

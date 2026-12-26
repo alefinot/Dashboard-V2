@@ -30,7 +30,7 @@ object HudGlyphLedger {
     val glyphOf: Map<String, ImageVector> = mapOf(
         // ── Places. The bar, and the same mark on the page it opens. ──
         "nav.live" to HudIcons.Gauge,
-        "nav.trips" to HudIcons.Pin,
+        "nav.trips" to HudIcons.Trips,
         "nav.vehicles" to HudIcons.Garage,
         "nav.unit-settings" to HudIcons.Chip,
         "nav.app-settings" to HudIcons.Cog,
@@ -94,7 +94,7 @@ object HudGlyphLedger {
 
         // ── Things the dash reports. A card header's mark: it names the card, it is not pressed. ──
         "readout.speed" to HudIcons.Gauge,
-        "readout.trip" to HudIcons.Pin,
+        "readout.trip" to HudIcons.Trips,
         "readout.fuel" to HudIcons.Droplet,
         "readout.gnss" to HudIcons.Signal,
         "readout.power" to HudIcons.Bolt,
@@ -126,8 +126,9 @@ object HudGlyphLedger {
             "confused with, and that separation is deliberate (see HudIcons.Power).",
         "Gauge" to "The LIVE slot and the speed card are the same reading, and the launcher icon is " +
             "that reading (see HudIcons.Gauge).",
-        "Pin" to "The TRIPS slot, a recorded trip and its distance are the same object in three " +
-            "places — the map, the list and the card already draw one pin.",
+        "Trips" to "The TRIPS slot, a recorded trip and its distance are the same object in three " +
+            "places — the folded map with its pin *is* the drive, so the bar, the list and the card " +
+            "draw one mark rather than a pin and a map that happen to sit beside each other.",
         "Garage" to "`the garage tab` and `a vehicle with no photo yet` are the same noun: this " +
             "app's subject. The bar's centre slot, a card's empty cover, the editor's empty well and " +
             "`GO TO GARAGE` therefore draw one garage front rather than a tab mark and a " +

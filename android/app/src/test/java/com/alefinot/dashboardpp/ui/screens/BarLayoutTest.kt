@@ -1,5 +1,6 @@
 ﻿package com.alefinot.dashboardpp.ui.screens
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.alefinot.dashboardpp.ui.components.HudGlyphSize
 import com.alefinot.dashboardpp.ui.components.HudIcons
@@ -90,92 +91,95 @@ class BarLayoutTest {
     }
 
     /**
-     * The garage front the bar and the cards draw, redrawn 2026-12-25 (bottom-bar restyle):
-     * gable and eaves, a roller door bored through the front, two slats floating in the bore.
-     * It is the set's one rule stated three ways in one path: ink, daylight counter-wound
-     * against the ink, ink again inside the daylight.
+     * The garage the bar and the cards draw, completely revisited 2026-12-26 (maintainer: the
+     * gabled front "looks like a house right now"): no gable, no chimney, no windows — a flat
+     * roof slab whose eaves overhang the walls, an open front grounded on the base line, the
+     * door rolled up at the head of the opening, and a car standing on the ground inside it.
+     * The car is the app's subject made visible; the shelter around it is what makes it a
+     * garage rather than a road.
      *
      * The floors are stated at 18 dp — the `GO TO GARAGE` button, the smallest size the mark
-     * is drawn at (one unit ~2.05 px on the bench phone) — so the two slats' grooves, the
-     * fine thing in the mark, stay visible there as well as at the card cover's 30 dp.
+     * is drawn at (one unit ~2.05 px on the bench phone) — so the jamb daylight, the cabin-to-
+     * rolled-door gap and the wheels stay visible there as well as at the card cover's 30 dp.
      */
     @Test
-    fun `the garage front is a roof over a roller door of two slats`() {
+    fun `the garage is a car standing inside an open front`() {
         val subs = subpaths(HudIcons.GarageData)
-        assertEquals("the building, the door bore, and two slats", 4, subs.size)
+        assertEquals("shelter, open bore, rolled door, car, two wheels", 6, subs.size)
 
+        // The shelter: a flat roof slab over two walls, one silhouette wound as ink.
         val shell = contourPoints(subs[0])
         assertTrue("the garage leaves the 24-unit grid",
             shell.all { it.x in 0f..24f && it.y in 0f..24f })
-        assertTrue("the shell does not wind as ink", signedArea(shell) > 0.0)
-
+        assertTrue("the shelter does not wind as ink", signedArea(shell) > 0.0)
         val left = shell.minOf { it.x }
         val right = shell.maxOf { it.x }
-        val apex = shell.minOf { it.y }
-        val bottom = shell.maxOf { it.y }
         assertEquals("the front is off the grid's axis", 12f, (left + right) / 2f, 0.01f)
+        // The eaves: the slab overhangs the walls on both sides — the one line that tells a
+        // garage front from a house pentagon, and with the car inside it, from a house anyway.
+        val walls = shell.filter { it.y > 7.7f }
+        val wallLeft = walls.minOf { it.x }
+        val wallRight = walls.maxOf { it.x }
+        assertTrue("the roof does not overhang the walls, so this is a shed, not a garage front",
+            wallLeft - left >= 1.4f && right - wallRight >= 1.4f)
 
-        // Walls, jambs, sill — the daylight-safe frame the door is cut inside. The wall line is
-        // the bottom edge's own span: the eave tips sit above it, so min/max x there is the wall,
-        // not the overhang.
-        val wallLeft = shell.filter { it.y >= bottom - 0.01f }.minOf { it.x }
-        val wallRight = shell.filter { it.y >= bottom - 0.01f }.maxOf { it.x }
-        assertTrue("the eaves do not overhang the walls, so this is a house, not a garage front",
-            wallLeft - left >= 2.0f && right - wallRight >= 2.0f)
+        // The bore: daylight cut through the shelter, grounded on the base line so the car
+        // stands *in* the garage and not on a stripe above the ground.
+        val bore = contourPoints(subs[1])
+        assertTrue("the bore winds with the shelter, so the front has no opening",
+            signedArea(bore) < 0.0)
+        val boreLeft = bore.minOf { it.x }
+        val boreRight = bore.maxOf { it.x }
+        val baseLine = shell.maxOf { it.y }
+        assertTrue("the bore does not reach the ground, so the car floats",
+            bore.maxOf { it.y } >= baseLine - 0.01f)
+        assertEquals("the bore is not centred on the front", 12f,
+            (boreLeft + boreRight) / 2f, 0.01f)
 
-        // The door is daylight bored through the face — wound against the shell exactly as the
-        // pin bores its eye — and centred like everything else in the set.
-        val door = contourPoints(subs[1])
-        assertTrue("the door winds with the shell, so the front has no opening",
-            signedArea(door) < 0.0)
-        val doorLeft = door.minOf { it.x }
-        val doorRight = door.maxOf { it.x }
-        val doorTop = door.minOf { it.y }
-        val doorBottom = door.maxOf { it.y }
-        assertEquals("the door is not centred on the front", 12f, (doorLeft + doorRight) / 2f, 0.01f)
-        assertTrue("a door at x$doorLeft leaves the shell's wall no jamb at 30 dp",
-            doorLeft - wallLeft >= 2.0f && wallRight - doorRight >= 2.0f)
-        assertTrue("the door runs into the sill", bottom - doorBottom >= 2.0f)
+        // The rolled door: an ink band across the head of the opening — the door seen rolled
+        // up, which is what keeps the opening from reading as a plain doorway into a house.
+        val door = contourPoints(subs[2])
+        assertTrue("the rolled door winds against the bore, so the opening is empty",
+            signedArea(door) > 0.0)
+        assertTrue("the rolled door is not across the head of the bore",
+            door.minOf { it.y } <= bore.minOf { it.y } + 0.01f)
 
-        // The lintel: the strip of front between the door's head and the eaves line. The eaves'
-        // y is the only other height the shell's outline carries between them.
-        val eave = shell.filter { it.y > apex + 0.01f && it.y < doorTop }.maxOf { it.y }
-        assertTrue("the roof is only ${eave - apex} units tall over the eaves line",
-            eave - apex >= 4.0f)
-        assertTrue("the door climbs into the eaves, so there is no lintel at 30 dp",
-            doorTop - eave >= 1.5f)
+        // The car: ink inside the bore's daylight, with the set's floor of daylight between
+        // it and the jambs and the rolled door, so nothing fuses at 18 dp.
+        val car = contourPoints(subs[3])
+        assertTrue("the car winds against the bore, so the garage is empty",
+            signedArea(car) > 0.0)
+        assertTrue("the car pokes out of the bore",
+            car.all { it.x > boreLeft && it.x < boreRight && it.y > bore.minOf { it.y } })
+        assertTrue("the car touches a jamb, so it fuses with the wall at 18 dp",
+            car.minOf { it.x } - boreLeft >= 0.75f && boreRight - car.maxOf { it.x } >= 0.75f)
+        val cabinGap = car.minOf { it.y } - door.maxOf { it.y }
+        assertTrue("the cabin sits $cabinGap under the rolled door, so they read as one mass",
+            cabinGap >= 2.0f)
 
-        // The slats: ink again inside the bore, so NonZero paints bars and leaves the grooves the
-        // glass sheet shows through. Two of them, equal, standing clear of the bore's own edge
-        // so it stays a ring and not a comb.
-        val slats = subs.subList(2, 4).map { contourPoints(it) }
-            .sortedBy { pts -> pts.minOf { it.y } }
-        for ((i, s) in slats.withIndex()) {
-            assertTrue("slat $i winds against the shell, so the door is a solid dark panel",
-                signedArea(s) > 0.0)
-            assertTrue("slat $i pokes out of the bore",
-                s.all { it.x > doorLeft && it.x < doorRight && it.y > doorTop && it.y < doorBottom })
+        // The wheels: two discs whose bottoms stand on the base line, their upper halves
+        // overlapping the car's base so NonZero merges them into one car on the ground.
+        val wheels = subs.subList(4, 6).map { circle(it) }
+        for ((i, w) in wheels.withIndex()) {
+            assertTrue("wheel $i winds against the car, so it is a hole, not a wheel",
+                w.sign > 0.0)
+            assertTrue("a r${w.radius} wheel is a speck at 18 dp", w.radius >= 1.2f)
+            assertTrue("wheel $i does not stand on the ground line",
+                w.centre.y + w.radius >= baseLine - 0.1f)
+            assertTrue("wheel $i does not overlap the car's base, so it reads as a separate mark",
+                w.centre.y <= car.maxOf { it.y } + 0.01f && w.centre.y > car.minOf { it.y })
         }
-        val heights = slats.map { pts -> pts.maxOf { it.y } - pts.minOf { it.y } }
-        assertTrue("the slats are not equal bars: ${heights.map { "%.2f".format(it) }}",
-            heights.max() - heights.min() <= 0.05f)
-        val grooves = mutableListOf(slats[0].minOf { it.y } - doorTop)
-        grooves += slats.zipWithNext { a, b -> b.minOf { it.y } - a.maxOf { it.y } }
-        grooves += doorBottom - slats.last().maxOf { it.y }
-        assertTrue("a groove of ${grooves.min()} units closes up at 18 dp, and the door " +
-            "stops being a roller door", grooves.min() >= 1.3f)
-        val slatLeft = slats.minOf { pts -> pts.minOf { it.x } }
-        val slatRight = slats.maxOf { pts -> pts.maxOf { it.x } }
-        assertTrue("the slats touch the jambs, so the bore closes into a comb",
-            slatLeft - doorLeft >= 0.75f && doorRight - slatRight >= 0.75f)
+        assertEquals("the wheels are not evenly placed about the front",
+            (wheels[0].centre.x + wheels[1].centre.x) / 2f, 12f, 0.01f)
 
         // Pixels at 18 dp, the smallest size the mark is drawn at: the front carries the
-        // mark, so it gets the biggest floor; the grooves are the fine thing.
+        // mark, so it gets the biggest floor; the car is the thing that must be recognised.
         val px = 49f / 24f   // 18 dp on the bench phone
         assertTrue("${(right - left) * px}px of front is a shed", (right - left) * px >= 36f)
-        assertTrue("${(doorRight - doorLeft) * px}px of door is a slot", (doorRight - doorLeft) * px >= 17f)
-        assertTrue("${heights.average().toFloat() * px}px of slat is a hair at 18 dp",
-            heights.average().toFloat() * px >= 2.8f)
+        assertTrue("${(boreRight - boreLeft) * px}px of opening is a slot",
+            (boreRight - boreLeft) * px >= 15f)
+        assertTrue("${(car.maxOf { it.x } - car.minOf { it.x }) * px}px of car is a hair at 18 dp",
+            (car.maxOf { it.x } - car.minOf { it.x }) * px >= 15f)
     }
 
     /**
@@ -213,34 +217,99 @@ class BarLayoutTest {
     }
 
     /**
-     * Trips, redrawn 2026-12-25: a map sheet with a pin on it, not a bare pin. The frame
-     * is ink, its opening is daylight wound against it, and the pin is ink again inside
-     * the opening — wound the same way as the opening, so NonZero fills it instead of
-     * cancelling it against the frame.
+     * Trips, completely revisited 2026-12-26 (maintainer: "a map with a pin on it and a path
+     * to that pin"): a folded map whose face carries a route of daylight and a pin standing in
+     * a halo of daylight cut around it. The sheet is ink; the halo and the route are daylight
+     * wound against it; the pin is ink again — a second path, because a subpath winding against
+     * the sheet would cut, and the pin has to fill.
      */
     @Test
-    fun `the trips glyph is a map with a pin floating in its opening`() {
-        val subs = subpaths(HudIcons.PinData)
-        assertEquals("the frame, its opening, and the pin", 3, subs.size)
-        val frame = contourPoints(subs[0])
-        assertTrue("the frame does not wind as ink", signedArea(frame) > 0.0)
-        assertEquals("the frame is off the grid's axis", 12f,
-            (frame.minOf { it.x } + frame.maxOf { it.x }) / 2f, 0.01f)
-        assertTrue("the frame is only ${frame.maxOf { it.x } - frame.minOf { it.x }} units wide",
-            frame.maxOf { it.x } - frame.minOf { it.x } >= 17f)
-        val opening = contourPoints(subs[1])
-        assertTrue("the opening winds with the frame, so the map has no sheet",
-            signedArea(opening) < 0.0)
-        val pin = contourPoints(subs[2])
-        assertTrue("the pin winds with the frame, so it cancels inside the opening",
-            signedArea(pin) < 0.0)
-        assertEquals("the pin is off the map's axis", 12f,
-            (pin.minOf { it.x } + pin.maxOf { it.x }) / 2f, 0.01f)
-        assertTrue("the pin touches the opening, so it fuses with the frame",
-            pin.minOf { it.y } - opening.minOf { it.y } >= 1.5f &&
-                opening.maxOf { it.y } - pin.maxOf { it.y } >= 1.5f &&
-                pin.minOf { it.x } - opening.minOf { it.x } >= 2.0f &&
-                opening.maxOf { it.x } - pin.maxOf { it.x } >= 2.0f)
+    fun `the trips glyph is a folded map with a route ending at a pin`() {
+        val subs = subpaths(HudIcons.TripsData)
+        assertEquals("sheet, halo, route", 3, subs.size)
+
+        // The sheet: the folded silhouette, ink, zigzagged top and bottom the way a tri-fold
+        // map does when you hold it up.
+        val sheet = contourPoints(subs[0])
+        assertTrue("the map leaves the 24-unit grid",
+            sheet.all { it.x in 0f..24f && it.y in 0f..24f })
+        assertTrue("the sheet does not wind as ink", signedArea(sheet) > 0.0)
+        assertEquals("the map is off the grid's axis", 12f,
+            (sheet.minOf { it.x } + sheet.maxOf { it.x }) / 2f, 0.01f)
+        assertTrue("the map is only ${sheet.maxOf { it.x } - sheet.minOf { it.x }} units wide",
+            sheet.maxOf { it.x } - sheet.minOf { it.x } >= 17f)
+        val top = sheet.filter { it.y < 12f }
+        assertTrue("the sheet's edge does not zigzag, so it is a rectangle, not a folded map",
+            top.any { it.y <= 5.0f } && top.any { it.y >= 7.0f })
+
+        // The halo: daylight wound against the sheet, standing wholly on the sheet's face —
+        // the ring that keeps the pin from fusing into the map it stands on.
+        val halo = contourPoints(subs[1])
+        assertTrue("the halo winds with the sheet, so the pin fuses into the map",
+            signedArea(halo) < 0.0)
+        assertTrue("the halo hangs off the sheet",
+            halo.all { it.x > sheet.minOf { it.x } && it.x < sheet.maxOf { it.x } &&
+                it.y > sheet.minOf { it.y } && it.y < sheet.maxOf { it.y } })
+
+        // The route: daylight too — a path painted *on* the sheet would vanish once the bar
+        // tints the mark, so it is cut through it — sweeping from the sheet's low left corner
+        // up to the pin.
+        val route = contourPoints(subs[2])
+        assertTrue("the route winds with the sheet, so the path is painted over",
+            signedArea(route) < 0.0)
+        assertTrue("the route hangs off the sheet",
+            route.all { it.x > sheet.minOf { it.x } && it.x < sheet.maxOf { it.x } &&
+                it.y > sheet.minOf { it.y } && it.y < sheet.maxOf { it.y } })
+        val start = route.minByOrNull { it.x }!!
+        assertTrue("the route does not start low ($start), so there is no journey to take",
+            start.y > 15f)
+        // The route must stop clear of the halo, or the two cuts merge into one and the pin
+        // loses its ring of daylight. Measured edge-to-edge, not by bounding boxes: the two
+        // overlap in x, and the contract is the gap between them.
+        val gap = contourDistance(route, halo)
+        assertTrue("the route sits $gap from the halo, so the cuts merge and the pin loses " +
+            "its ring of daylight", gap >= 0.5f)
+
+        // The pin: ink, standing inside the halo's cut so a ring of daylight keeps it off the
+        // sheet's face, on the map's right-hand panel where the journey ends.
+        val pin = contourPoints(HudIcons.TripsPinData)
+        assertTrue("the pin winds as a cut, so it cancels into the halo",
+            signedArea(pin) > 0.0)
+        assertTrue("the pin does not stand inside the halo",
+            pin.all { it.x >= halo.minOf { it.x } && it.x <= halo.maxOf { it.x } &&
+                it.y >= halo.minOf { it.y } - 0.01f && it.y <= halo.maxOf { it.y } })
+        assertTrue("the pin is not standing on the map's right-hand panel",
+            pin.minOf { it.x } > 12f)
+    }
+
+    /**
+     * Shortest distance between two contours read as polygons — what separates the route's
+     * end from the halo's flank. Arcs are chords here (the same reading [signedArea] uses),
+     * which understates a bulging flank by a fraction of a unit; the floor below is set with
+     * that understatement in mind.
+     */
+    private fun contourDistance(a: List<Offset>, b: List<Offset>): Float {
+        fun pointSeg(p: Offset, s: Offset, e: Offset): Float {
+            val dx = e.x - s.x
+            val dy = e.y - s.y
+            val len2 = dx * dx + dy * dy
+            // A contour that closes on itself spells its first point out twice; the
+            // zero-length segment between them is no segment at all.
+            if (len2 == 0f) return hypot(p.x - s.x, p.y - s.y)
+            val t = (((p.x - s.x) * dx + (p.y - s.y) * dy) / len2).coerceIn(0f, 1f)
+            return hypot(p.x - (s.x + t * dx), p.y - (s.y + t * dy))
+        }
+        var best = Float.MAX_VALUE
+        for (i in a.indices) {
+            for (j in b.indices) {
+                best = minOf(
+                    best,
+                    pointSeg(a[i], b[j], b[(j + 1) % b.size]),
+                    pointSeg(b[j], a[i], a[(i + 1) % a.size]),
+                )
+            }
+        }
+        return best
     }
 
     /**

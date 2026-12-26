@@ -98,7 +98,7 @@ class HudGlyphGeometryTest {
             .map { it.groupValues[1] }.toSet()
         val measuredByTheBar = setOf(
             "CogOutline", "GarageData", "EditData", "LinkOnData",
-            "LinkOffData", "LinkOffBreak", "PinData", "ChipData",
+            "LinkOffData", "LinkOffBreak", "TripsData", "TripsPinData", "ChipData",
         )
         assertEquals("an outline exists that nothing measures", declared, data.keys + measuredByTheBar)
     }
