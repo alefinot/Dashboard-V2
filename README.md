@@ -17,7 +17,7 @@ Featuring a 4.0-inch ILI9488 TFT display (480×320 resolution) driven over a 60 
 Two generations are described in these pages, and they are not the same product:
 
 - **A current-build unit** — anything built from this tree, i.e. **V2.0.0** and the Changelog
-  entries it collects on top of V1.5.1, the current build being **2.1.7** — is **BLE-only, with no
+  entries it collects on top of V1.5.1, the current build being **2.1.8** — is **BLE-only, with no
   Wi-Fi stack at all**. `src/web.cpp` (the SoftAP and station join, every REST handler, the Web Portal,
   the LAN install route **and the weather-fetch task**), `src/webui.html` and
   `scripts/gzip_webui.py` were **deleted on 2026-11-02**, and there is no build flag that
@@ -1000,7 +1000,7 @@ Night mode — a fixed hour window that dropped the backlight to its own duty �
 
 ## Android Companion App
 
-The companion app lives in `android/`: Kotlin + Jetpack Compose, Gradle (`gradlew.bat`), package `com.alefinot.dashboardpp`, `minSdk 26` (Android 8.0), compile/target SDK 35, JVM 17. It is a second product on the same ESP: it does not drive the display, it **pairs with the dashboard over Bluetooth LE**, holds a garage of vehicles, records the telemetry the unit pushes into a CSV trip log, configures the unit from the generated settings schema, and shows what those drives did. Current build: `versionName 2.1.7`, `versionCode 265` (rule 24: every shared APK bumps `versionCode`).
+The companion app lives in `android/`: Kotlin + Jetpack Compose, Gradle (`gradlew.bat`), package `com.alefinot.dashboardpp`, `minSdk 26` (Android 8.0), compile/target SDK 35, JVM 17. It is a second product on the same ESP: it does not drive the display, it **pairs with the dashboard over Bluetooth LE**, holds a garage of vehicles, records the telemetry the unit pushes into a CSV trip log, configures the unit from the generated settings schema, and shows what those drives did. Current build: `versionName 2.1.8`, `versionCode 266` (rule 24: every shared APK bumps `versionCode`).
 
 **One transport to a unit, on purpose.** The app reaches a unit over GATT and nowhere else. The unit-facing HTTP client, NSD/subnet discovery, the WebView that used to hold the unit's own page, the manual-IP panel, the BLE bench panel and the Wi-Fi / network-state permissions are all deleted (commits `1a10c71`, `6a15b33`, `7c34220`, `352429b`). Outbound HTTP remains for public services only: GitHub release listings and APK/firmware assets, weather and place-name providers, and map tiles. None of those clients is pointed at a unit. The consequence is accepted and it is stated where a driver runs into it, on the vehicle's card: **firmware older than the BLE GATT server — 1.4.x and older — cannot be reached from the app at all.** Those units still have their own Web UI over Wi-Fi (that is the firmware they were flashed with — the build from this tree no longer includes it, see the note at the top of *Embedded Web UI & REST API Reference*), and they are flashed as before: wired `pio run -t upload`, or their own Web Portal at `http://192.168.4.1`. What changed is that the phone is no longer a second way in.
 
@@ -1391,7 +1391,7 @@ cd android
 
 The testable APK is the debug build at `android/app/build/outputs/apk/debug/app-debug.apk` (rule 27 attaches it to every release). `versionCode` bumps on every shared APK (rule 24). The launcher icon layers are generated and geometry-checked by `python scripts/preview_icon.py` - never hand-edited, the same rule as the firmware's generated headers. Installing over USB on a development tablet is `adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk`; UI behaviour is then read back from the running app (`uiautomator dump`), not only from the build.
 
-The suite is 955 plain-JVM tests (2 skipped), and the ones that no screen can be tested through read **sources** rather than composing UI, because the module has no Compose test harness and a guard that only ran on a phone would never run in CI:
+The suite is 1,159 plain-JVM tests (2 skipped), and the ones that no screen can be tested through read **sources** rather than composing UI, because the module has no Compose test harness and a guard that only ran on a phone would never run in CI:
 
 | Guard | What it keeps true |
 |---|---|
@@ -1965,8 +1965,8 @@ Wi-Fi client sent as `force=1` is today a confirmation press on the card.
 The image a release carries **describes itself**: `src/config.cpp` embeds the
 literal `DPPVER=` followed by `FW_VERSION`, so a `.bin` file on disk or in a release
 says which version it is. `scripts/fix_upload_layout.py` prints what it finds after
-every build (`[image tag] firmware.bin declares itself 2.1.7 (marker at …)`), the
-unit prints it on the console at every boot (`FW 2.1.7, image marker DPPVER=2.1.7` — that
+every build (`[image tag] firmware.bin declares itself 2.1.8 (marker at …)`), the
+unit prints it on the console at every boot (`FW 2.1.8, image marker DPPVER=2.1.8` — that
 log line exists because the marker had stopped surviving the link: its only reader lived
 in `web.cpp`, and once `web.cpp` left the build the linker's section garbage-collection
 deleted the literal, which is why every image built for a while carried no tag at all),
@@ -2034,6 +2034,21 @@ The circuit table lives in `src/demo_track.h`, generated by `scripts/gen_demo_tr
 ---
 
 ## Changelog
+
+### V2.1.8 - Chakra Petch and redesigned bar icons (firmware 2.1.7 → 2.1.8, `versionCode` 265 → 266, `versionName` 2.1.7 → 2.1.8, released 2026-12-30)
+
+A combined release of the app changes collected since V2.1.7, with the firmware patch bump required by rule 3:
+
+- **Chakra Petch** replaces the previous app typefaces. The regular, medium, semibold and bold fonts are bundled with their SIL Open Font License.
+- **The five bottom-bar icons are redesigned** (`HudIcons.kt`, `BarLayout.kt`, `ConnectedTabs.kt`): the trips icon is a folded map with a route and pin, and the garage icon is a car with an open front. The shared glyph geometry and bar-layout tests were updated with the new artwork.
+- **Documentation** is aligned with the current BLE-only firmware and Android implementation. There is no BLE protocol or OTA backend change in this release.
+- **Firmware behaviour is unchanged since `v2.1.7` apart from the version string.** The built image carries `DPPVER=2.1.8`.
+
+**Numbering.** Both lines move to **2.1.8**; the shared APK moves `versionCode` 265 → **266**. The release title is `V2.1.8`, tag `v2.1.8`.
+
+**Verification.** `pio run` green — RAM 22.7 % (74,332 B), flash 83.0 % (1,577,543 B), `firmware.bin` 1,600,064 B tagged `DPPVER=2.1.8` (marker at `0x2481c`); `gen_config_schema.py --check` green (`"firmware": "2.1.8"`, 182 rows). Android: `testDebugUnitTest --rerun-tasks` green — 116 test classes / 1159 tests, 0 failures, 2 skipped; debug APK `versionCode 266` / `versionName 2.1.8`, 12,850,122 B. No Android device was connected to ADB, so install/launch verification was not run.
+
+**Assets**: `firmware.bin` + `app-debug.apk`, no `.sig` (rule 3).
 
 ### V2.1.7 - turn indicator and headlight icons, graphics quality tiers, startup screen and performance work (firmware 2.1.6 → 2.1.7, `versionCode` 260 → 261, `versionName` 2.1.6 → 2.1.7, released 2026-12-25)
 
